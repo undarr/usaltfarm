@@ -1,0 +1,24 @@
+:root {
+  --bg: #0a1a1c;
+  --surface: rgba(16, 38, 40, 0.88);
+  --surface-2: rgba(22, 52, 54, 0.9);
+  --text: #e3f0ec;
+  --muted: #93b3ac;
+  --accent: #8fd8c8;
+  --accent-strong: #1f7a6d;
+  --border: #26504c;
+  font-family: "Noto Serif TC", "Songti TC", "PMingLiU", serif;
+  color: var(--text);
+  background: var(--bg);
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background:
+    linear-gradient(rgba(6, 26, 28, 0.82), rgba(6, 26, 28, 0.92)),
+    url('https://industrialhistoryhk.org/wp-content/uploads/2014/07/Salt-Fields-no-clue-of-location-1954.jpg') center / cover fixed no-repeat,
+    var(--bg);
+  min-height: 100vh;
+}
+button, input, textarea, select { font: inherit; }
+button { cursor: pointer; }

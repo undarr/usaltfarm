@@ -1,0 +1,1057 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import './App.css'
+
+const STORAGE_KEY = 'usaltfarm-state-v2'
+
+const ABILITIES = [
+  { key: 'STR', label: '力量 STR' },
+  { key: 'DEX', label: '敏捷 DEX' },
+  { key: 'CON', label: '體質 CON' },
+  { key: 'INT', label: '智力 INT' },
+  { key: 'WIS', label: '感知 WIS' },
+  { key: 'CHA', label: '魅力 CHA' },
+]
+const STANDARD_ARRAY = [15, 14, 13, 12, 10, 8]
+const SKILLS = [
+  ['運動 Athletics', 'STR'], ['雜技 Acrobatics', 'DEX'], ['巧手 Sleight of Hand', 'DEX'],
+  ['隱匿 Stealth', 'DEX'], ['奧秘 Arcana', 'INT'], ['歷史 History', 'INT'],
+  ['調查 Investigation', 'INT'], ['自然 Nature', 'INT'], ['宗教 Religion', 'INT'],
+  ['馴獸 Animal Handling', 'WIS'], ['洞悉 Insight', 'WIS'], ['醫藥 Medicine', 'WIS'],
+  ['察覺 Perception', 'WIS'], ['求生 Survival', 'WIS'], ['欺瞞 Deception', 'CHA'],
+  ['威嚇 Intimidation', 'CHA'], ['表演 Performance', 'CHA'], ['遊說 Persuasion', 'CHA'],
+]
+const JOBS = [
+  { id: 'saltfarm', label: '官堂鹽田', desc: '曬鹽、稱鹽、記帳。安全，但人工低。' },
+  { id: 'shiu', label: '邵氏堂（港島）', desc: '邵家嘅堂口，管香港大學同中環。' },
+  { id: 'lau', label: '劉氏堂（將軍澳／西貢）', desc: '劉家主家，阿烈話事。船同出路喺佢哋手。' },
+  { id: 'wut', label: '胡氏堂（黃大仙／官堂）', desc: '空手道宗師創立，紀律嚴明。鹽田喺佢哋地頭。' },
+  { id: 'cheung', label: '張氏堂（深水埗／油尖旺）', desc: 'Nigel 啱啱上位，藥同錢都喺嗰邊。' },
+  { id: 'melexia', label: 'Melexia Stanley（尖沙咀）', desc: '政府嘅科技同財務支援。' },
+  { id: 'other', label: '其他／自己做', desc: '散工、走私、教書、乜都得，自己寫。' },
+]
+const CORE_CONTACTS = [
+  { name: '阿衛', role: '鹽田總管', job: 'saltfarm', main: true, lastSeen: '鹽田' },
+  { name: '塔米', role: '接待 / 外聯', job: 'saltfarm', main: true, lastSeen: '鹽田門口' },
+  { name: '阿路', role: '廚房 / 牧者', job: 'saltfarm', main: true, lastSeen: '鹽田廚房' },
+  { name: '樂斯', role: '帳房', job: 'saltfarm', main: true, lastSeen: '鹽倉（駱駝漆大廈二期）' },
+  { name: '阿高', role: '稱鹽員 / 記錄員', job: 'saltfarm', main: true, lastSeen: '大秤旁邊' },
+]
+const PLACES = [
+  { name: '官堂鹽田', x: 72, y: 52, lat: 22.312, lng: 114.226 }, { name: '官堂', x: 70, y: 48, lat: 22.313, lng: 114.226 },
+  { name: '九龍城', x: 58, y: 50, lat: 22.328, lng: 114.191 }, { name: '旺角', x: 52, y: 52, lat: 22.319, lng: 114.169 },
+  { name: '尖沙咀', x: 52, y: 60, lat: 22.298, lng: 114.172 }, { name: '深水埗', x: 48, y: 48, lat: 22.331, lng: 114.162 },
+  { name: '黃大仙', x: 62, y: 44, lat: 22.342, lng: 114.193 }, { name: '將軍澳', x: 80, y: 58, lat: 22.308, lng: 114.26 },
+  { name: '西貢', x: 84, y: 42, lat: 22.381, lng: 114.274 }, { name: '沙田', x: 62, y: 34, lat: 22.381, lng: 114.187 },
+  { name: '大埔', x: 64, y: 24, lat: 22.451, lng: 114.164 }, { name: '荃灣', x: 38, y: 42, lat: 22.371, lng: 114.113 },
+  { name: '葵青', x: 40, y: 50, lat: 22.357, lng: 114.128 }, { name: '屯門', x: 18, y: 34, lat: 22.391, lng: 113.977 },
+  { name: '元朗', x: 26, y: 22, lat: 22.445, lng: 114.034 }, { name: '中環', x: 52, y: 68, lat: 22.282, lng: 114.158 },
+  { name: '薄扶林（香港大學）', x: 44, y: 72, lat: 22.284, lng: 114.137 }, { name: '大嶼山', x: 20, y: 64, lat: 22.262, lng: 113.942 },
+  { name: '寶琳', x: 78, y: 54, lat: 22.322, lng: 114.255 }, { name: '長洲', x: 30, y: 78, lat: 22.208, lng: 114.028 },
+]
+const SEED_FEED = [
+  { id: 'seed-1', author: 'DM', type: '公告', place: '官堂鹽田', contact: '',
+    text: '2021年12月22日，官堂鹽田正式開工。寒港嘅冬天好凍，鹽係錢，鹽係命。嚟到嘅人，先食一碗熱粥，然後開工。',
+    at: '2021-12-22 08:00', dice: null },
+  { id: 'seed-2', author: '阿衛', type: '對話', place: '官堂鹽田', contact: '阿衛',
+    text: '「新嚟嘅，記住三件事：鹽唔好濕水，夜晚唔好一個人出官堂，有人問你鹽田嘅事，唔好亂答。」',
+    at: '2021-12-22 08:15', dice: null },
+]
+
+function inGameDate(now = new Date()) {
+  const d = new Date(now)
+  d.setFullYear(d.getFullYear() - 5)
+  return d
+}
+function formatDate(d) {
+  const weekdays = ['日', '一', '二', '三', '四', '五', '六']
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（星期${weekdays[d.getDay()]}）`
+}
+function modifier(score) { return Math.floor((score - 10) / 2) }
+function fmtMod(m) { return m >= 0 ? `+${m}` : `${m}` }
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) return JSON.parse(raw)
+  } catch { /* fresh */ }
+  return { player: null, loggedIn: false, feed: SEED_FEED, notes: [] }
+}
+function Radar({ stats }) {
+  const cx = 110, cy = 105, R = 78
+  const pt = (i, v) => {
+    const a = (Math.PI * 2 * i) / 6 - Math.PI / 2
+    const r = (R * v) / 20
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)]
+  }
+  const ring = (v) => ABILITIES.map((_, i) => pt(i, v).join(',')).join(' ')
+  return (
+    <svg viewBox="0 0 220 215" className="radar" role="img" aria-label="六圍能力圖">
+      {[5, 10, 15, 20].map((v) => (
+        <polygon key={v} points={ring(v)} fill="none" stroke="var(--border)" strokeWidth="1" />
+      ))}
+      {ABILITIES.map((a, i) => {
+        const [x, y] = pt(i, 20)
+        const [lx, ly] = pt(i, 24.5)
+        return (
+          <g key={a.key}>
+            <line x1={cx} y1={cy} x2={x} y2={y} stroke="var(--border)" />
+            <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle"
+              fill="var(--text)" fontSize="11">
+              {a.key} {stats[a.key]}
+            </text>
+          </g>
+        )
+      })}
+      <polygon points={ABILITIES.map((a, i) => pt(i, stats[a.key]).join(',')).join(' ')}
+        fill="rgba(143,216,200,0.35)" stroke="var(--accent)" strokeWidth="2" />
+    </svg>
+  )
+}
+function WeatherVisual({ weather, density, tested, showEgg }) {
+  const sky = weather.includes('雨') ? '#2e4a52' : weather === '陰天' ? '#5b7d7a' : '#8fd0c2'
+  const sun = weather === '晴天' || weather === '大風'
+  const rain = weather.includes('雨')
+  const eggY = tested ? 122 - Math.max(0, Math.min(34, (density - 16) * 1.8)) : 108
+  return (
+    <svg viewBox="0 0 320 170" className="weather-visual" role="img" aria-label="今日天氣">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={sky} />
+          <stop offset="100%" stopColor="#cfe8df" />
+        </linearGradient>
+        <linearGradient id="brine" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#a8d8cc" />
+          <stop offset="100%" stopColor="#5ea894" />
+        </linearGradient>
+      </defs>
+      <rect x="0" y="0" width="320" height="108" fill="url(#sky)" />
+      {sun && (
+        <g>
+          <circle cx="272" cy="34" r="26" fill="#f4d35e" opacity="0.35" />
+          <circle cx="272" cy="34" r="17" fill="#f4d35e" />
+        </g>
+      )}
+      {weather === '大風' && [0, 1, 2].map((i) => (
+        <path key={i} d={`M14 ${28 + i * 20} q70 -14 140 0 t140 0`} fill="none"
+          stroke="#eefaf5" strokeWidth="3.5" strokeLinecap="round" opacity="0.85" />
+      ))}
+      {(weather === '陰天' || rain) && [58, 150, 242].map((x) => (
+        <g key={x} fill="#68888a">
+          <ellipse cx={x} cy="40" rx="44" ry="17" />
+          <ellipse cx={x + 30} cy="30" rx="32" ry="15" />
+          <ellipse cx={x - 30} cy="32" rx="28" ry="13" />
+        </g>
+      ))}
+      {rain && Array.from({ length: 30 }).map((_, i) => (
+        <line key={i} x1={10 + i * 11} y1={62 + (i % 3) * 9}
+          x2={6 + i * 11} y2={82 + (i % 3) * 9}
+          stroke="#cfeaf2" strokeWidth="2" strokeLinecap="round" opacity="0.9" />
+      ))}
+      <path d="M0 108 L320 108 L320 170 L0 170 Z" fill="#eef6f1" />
+      {[0, 1, 2, 3].map((i) => (
+        <g key={i}>
+          <polygon points={`${6 + i * 79},116 ${76 + i * 79},116 ${84 + i * 79},162 ${-2 + i * 79},162`}
+            fill="url(#brine)" stroke="#7fae9f" strokeWidth="1.5" />
+          <polygon points={`${14 + i * 79},122 ${68 + i * 79},122 ${73 + i * 79},156 ${9 + i * 79},156`}
+            fill="#ffffff" opacity="0.22" />
+        </g>
+      ))}
+      {showEgg && (
+        <g>
+          <ellipse cx="122" cy={eggY + 20} rx="20" ry="5.5" fill="rgba(23,59,56,0.35)" />
+          <ellipse cx="122" cy={eggY} rx="13" ry="17.5" fill="#f7ead2"
+            stroke="#c9a86a" strokeWidth="2" />
+          <ellipse cx="117" cy={eggY - 6} rx="4" ry="7" fill="#fffaf0" opacity="0.8" />
+        </g>
+      )}
+    </svg>
+  )
+}
+function PinMap({ value, onChange }) {
+  const ref = React.useRef(null)
+  const mapRef = React.useRef(null)
+  const markerRef = React.useRef(null)
+  React.useEffect(() => {
+    let cancelled = false
+    function init() {
+      if (cancelled || !ref.current || mapRef.current || !window.L) return
+      const map = window.L.map(ref.current).setView([22.32, 114.17], 11)
+      window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
+      }).addTo(map)
+      PLACES.forEach((pl) => {
+        window.L.circleMarker([pl.lat, pl.lng], { radius: 5, color: '#1f7a6d' })
+          .addTo(map).bindTooltip(pl.name)
+          .on('click', () => onChange(pl.name))
+      })
+      map.on('click', (e) => {
+        let best = null, bestD = 1e9
+        PLACES.forEach((pl) => {
+          const d = (pl.lat - e.latlng.lat) ** 2 + (pl.lng - e.latlng.lng) ** 2
+          if (d < bestD) { bestD = d; best = pl }
+        })
+        if (markerRef.current) markerRef.current.remove()
+        markerRef.current = window.L.marker(e.latlng).addTo(map)
+        onChange(best ? `${best.name}（${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)}）` : '')
+      })
+      mapRef.current = map
+    }
+    if (window.L) init()
+    else {
+      const css = document.createElement('link')
+      css.rel = 'stylesheet'
+      css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
+      document.head.appendChild(css)
+      const js = document.createElement('script')
+      js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+      js.onload = init
+      document.head.appendChild(js)
+    }
+    return () => { cancelled = true }
+  }, [])
+  return (
+    <div className="pinmap">
+      <div ref={ref} className="real-map" />
+      <p className="fineprint">{value ? `已選地點：${value}` : '撳地圖上面嘅地點嚟揀'}</p>
+      <div className="place-chips">
+        {PLACES.map((pl) => (
+          <button key={pl.name} type="button"
+            className={value.startsWith(pl.name) ? 'chip active' : 'chip'}
+            onClick={() => onChange(pl.name)}>{pl.name}</button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export default function App() {
+  const [state, setState] = useState(loadState)
+  const [tab, setTab] = useState('feed')
+  const [actionType, setActionType] = useState('休息')
+  const [actionText, setActionText] = useState('')
+  const [place, setPlace] = useState('')
+  const [contact, setContact] = useState('')
+  const [jobChoice, setJobChoice] = useState('saltfarm')
+  const [jobOther, setJobOther] = useState('')
+  const [authTab, setAuthTab] = useState('login')
+  const [loginForm, setLoginForm] = useState({ pin: '' })
+  const [loginError, setLoginError] = useState('')
+  const [form, setForm] = useState({
+    name: '', pin: '', realName: '', gender: '男', referredBy: '',
+    whyJoined: '', joinedWhen: '', age: '', home: '', skills: '',
+    goal: '', lifeEvents: '', offLimits: '',
+  })
+  const [editField, setEditField] = useState(null)
+  const [editText, setEditText] = useState('')
+  const [showHistory, setShowHistory] = useState(null)
+  const [checkSkill, setCheckSkill] = useState(SKILLS[13][0])
+  const [checkResult, setCheckResult] = useState(null)
+  const [noteTitle, setNoteTitle] = useState('')
+  const [noteBody, setNoteBody] = useState('')
+  const [openNote, setOpenNote] = useState(null)
+  const [chatSel, setChatSel] = useState(null)
+  const [workState, setWorkState] = useState(null)
+
+  useEffect(() => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)) } catch { /* ignore */ }
+  }, [state])
+
+  const today = useMemo(() => inGameDate(), [])
+  const player = state.loggedIn ? state.player : null
+  const contacts = useMemo(() => {
+    if (!player) return []
+    const mine = CORE_CONTACTS.map((c) => ({
+      ...c, main: player.job === 'saltfarm' ? true : c.main && player.job === c.job,
+    }))
+    return [...(player.contacts || []), ...mine]
+  }, [player])
+  const mainContacts = contacts.filter((c) => c.main)
+  const otherContacts = contacts.filter((c) => !c.main)
+  const actionTypes = player?.job
+    ? ['工作', '社交', '探索', '搬屋', '休息', '交易', '對話']
+    : ['搵工', '社交', '探索', '搬屋', '休息', '交易', '對話']
+
+  function createCharacter(e) {
+    e.preventDefault()
+    if (!form.name.trim() || form.pin.trim().length < 4) return
+    const stats = {}
+    ABILITIES.forEach((a, i) => { stats[a.key] = STANDARD_ARRAY[i] })
+    setActionType('搵工')
+    setState((s) => ({
+      ...s,
+      loggedIn: true,
+      player: {
+        name: form.name.trim(), pin: form.pin.trim(),
+        realName: form.realName.trim(), gender: form.gender,
+        referredBy: form.referredBy.trim(), whyJoined: form.whyJoined.trim(),
+        joinedWhen: form.joinedWhen.trim(), age: form.age.trim(),
+        home: form.home.trim(), skills: form.skills.trim(),
+        goal: form.goal.trim(), lifeEvents: form.lifeEvents.trim(),
+        offLimits: form.offLimits.trim(),
+        goalLog: [], lifeEventsLog: [],
+        goalUpdatedAt: null, lifeEventsUpdatedAt: null, offLimitsUpdatedAt: null,
+        job: null, jobLabel: '', contacts: [], registeredAt: formatDate(inGameDate()),
+        stats, proficient: [],
+        hp: 100, hpMax: 100, spirit: 100, spiritMax: 100, money: 20,
+        inventory: ['舊棉襖', '鐵鏟', '半個饅頭'],
+      },
+    }))
+  }
+  function login(e) {
+    e.preventDefault()
+    const saved = state.player
+    if (saved && saved.pin === loginForm.pin.trim()) {
+      setLoginError('')
+      setState((s) => ({ ...s, loggedIn: true }))
+      return
+    }
+    setLoginError(saved ? 'GAME PIN 唔啱。' : '未有呢個員工紀錄，請先登記。')
+  }
+  function submitAction(e) {
+    e.preventDefault()
+    if (actionType === '搵工' && player.quitCooldownUntil
+      && Date.now() < player.quitCooldownUntil) return
+    if (!actionText.trim() && actionType !== '搵工' && actionType !== '工作') return
+    if (['社交', '探索', '搬屋'].includes(actionType) && !place) return
+    if ((actionType === '交易' || actionType === '對話') && !contact) return
+    const now = new Date()
+    let text = actionText.trim()
+    let jobUpdate = {}
+    if (actionType === '搵工') {
+      const detected = jobChoice === 'saltfarm' ? 'saltfarm'
+        : /劉氏|劉家|西貢|將軍澳/.test(jobOther) ? 'lau'
+        : /邵氏|邵家|港島|中環/.test(jobOther) ? 'shiu'
+        : /胡氏|黃大仙/.test(jobOther) ? 'wut'
+        : /張氏|深水埗|油尖旺/.test(jobOther) ? 'cheung'
+        : /Melexia|尖沙咀/i.test(jobOther) ? 'melexia' : 'other'
+      const label = jobChoice === 'saltfarm' ? '官堂鹽田'
+        : `${jobOther.trim() || '其他'}${place ? `（${place}）` : ''}`
+      jobUpdate = { job: detected, jobLabel: label }
+      text = text || `我決定去${label}做嘢。`
+    }
+    const entry = {
+      id: `a-${now.getTime()}`, author: player.name, type: actionType,
+      place, contact, text,
+      at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
+    }
+    setState((s) => ({
+      ...s,
+      player: { ...s.player, ...jobUpdate },
+      feed: [entry, ...s.feed],
+    }))
+    setActionText('')
+    if (actionType === '搵工') setActionType('工作')
+  }
+  function updateField(field) {
+    const now = new Date()
+    const stamp = `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`
+    setState((s) => {
+      const p = { ...s.player }
+      if (field === 'goal' || field === 'lifeEvents') {
+        const logKey = field === 'goal' ? 'goalLog' : 'lifeEventsLog'
+        p[logKey] = [...(p[logKey] || []), { text: p[field], at: p[`${field}UpdatedAt`] || '登記時' }]
+      }
+      p[field] = editText.trim()
+      p[`${field}UpdatedAt`] = stamp
+      p[`${field}UpdatedTs`] = now.getTime()
+      return { ...s, player: p }
+    })
+    setEditField(null)
+  }
+  function canUpdateWeekly(field) {
+    const ts = player[`${field}UpdatedTs`]
+    if (!ts) return true
+    return Date.now() - ts >= 7 * 24 * 3600 * 1000
+  }
+  function skillCheck() {
+    const [name, ability] = SKILLS.find(([n]) => n === checkSkill)
+    const roll = 1 + Math.floor(Math.random() * 20)
+    const bonus = modifier(player.stats[ability])
+      + (player.proficient?.includes(name) ? 2 : 0)
+    setCheckResult({ name, ability, roll, bonus, total: roll + bonus })
+  }
+
+  if (!player) {
+    return (
+      <div className="page login-page">
+        <header className="hero">
+          <p className="hero-kicker">#817 寒港 · 官堂</p>
+          <h1>寒港官堂鹽田</h1>
+          <p className="hero-sub">
+            一個為期至少五年、實時進行嘅文字角色扮演遊戲。
+            <br />
+            今日係 {formatDate(today)}（現實時間減五年）。
+          </p>
+          <p className="hero-note">
+            寒港比你認識嘅香港落後好多。好多人捱餓，黑幫、打劫、販毒、詐騙周圍都係。
+            官堂鹽田今日開工——你嚟呢度做嘢，故事由呢度開始。
+          </p>
+        </header>
+
+        <div className="card form">
+          <div className="tabs auth-tabs">
+            <button type="button" className={authTab === 'login' ? 'tab active' : 'tab'}
+              onClick={() => setAuthTab('login')}>登入 Login</button>
+            <button type="button" className={authTab === 'register' ? 'tab active' : 'tab'}
+              onClick={() => setAuthTab('register')}>登記 Register</button>
+          </div>
+
+          {authTab === 'login' ? (
+            <form className="auth-form" onSubmit={login}>
+              <label>
+                GAME PIN
+                <input value={loginForm.pin} required inputMode="numeric" placeholder="你登記時設定嘅 GAME PIN"
+                  onChange={(e) => setLoginForm({ ...loginForm, pin: e.target.value })} />
+              </label>
+              {loginError && <p className="error">{loginError}</p>}
+              <button type="submit" className="primary">登入鹽田</button>
+            </form>
+          ) : (
+            <form className="auth-form" onSubmit={createCharacter}>
+              <label>
+                鹽田員工名
+                <input value={form.name} required placeholder="例如：Udar"
+                  onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              </label>
+              <label>
+                Game Pin（切勿用真密碼）
+                <input value={form.pin} required inputMode="numeric" placeholder="至少 4 位，切勿用真密碼"
+                  onChange={(e) => setForm({ ...form, pin: e.target.value })} />
+              </label>
+              <label>
+                真名
+                <input value={form.realName} placeholder="例如：Ulfred"
+                  onChange={(e) => setForm({ ...form, realName: e.target.value })} />
+              </label>
+              <label>
+                真男／女
+                <select value={form.gender}
+                  onChange={(e) => setForm({ ...form, gender: e.target.value })}>
+                  <option value="男">男</option>
+                  <option value="女">女</option>
+                </select>
+              </label>
+              <label>
+                邊個帶你入鹽田
+                <input value={form.referredBy} placeholder="例如：Terence、BBQ 個 frd"
+                  onChange={(e) => setForm({ ...form, referredBy: e.target.value })} />
+              </label>
+              <label>
+                點解當初會入鹽田
+                <input value={form.whyJoined} placeholder="例如：有班一齊玩血染嘅人"
+                  onChange={(e) => setForm({ ...form, whyJoined: e.target.value })} />
+              </label>
+              <label>
+                你幾時入鹽田
+                <input value={form.joinedWhen} placeholder="例如：07/2026"
+                  onChange={(e) => setForm({ ...form, joinedWhen: e.target.value })} />
+              </label>
+              <label>
+                你喺{formatDate(today)}幾多歲？
+                <input value={form.age} placeholder="例如：18（我今年 2026 年 23 歲），寫一個我會信嘅就得㗎喇"
+                  onChange={(e) => setForm({ ...form, age: e.target.value })} />
+              </label>
+              <label>
+                你喺{formatDate(today)}住邊度？
+                <input value={form.home} placeholder="例如：旺角、九龍城、寶琳…寫一個我會信嘅就得㗎喇"
+                  onChange={(e) => setForm({ ...form, home: e.target.value })} />
+              </label>
+              <label>
+                你有啲咩興趣喜好／生活技能？
+                <textarea value={form.skills} rows={2}
+                  placeholder="例如：計數、玩電腦、玩血染、諗 game idea、踩單車、試新嘢"
+                  onChange={(e) => setForm({ ...form, skills: e.target.value })} />
+              </label>
+              <label>
+                你喺{formatDate(today)}有啲咩人生目標？有冇話想嚟鹽田做咩？想達到咩理想？
+                <textarea value={form.goal} rows={2}
+                  placeholder="例如：我想世界和平／我想做獨權者／我想同 XX 結婚／我想好有錢"
+                  onChange={(e) => setForm({ ...form, goal: e.target.value })} />
+              </label>
+              <label>
+                你喺{formatDate(today)}之前有冇發生咩人生大事？
+                <textarea value={form.lifeEvents} rows={3}
+                  placeholder="例如：我 2021 年尾洗禮，2022 年頭畀女神拒絕 + 第五波搞到我好抑鬱，有一次我買咗包煙，爭啲做錯決定"
+                  onChange={(e) => setForm({ ...form, lifeEvents: e.target.value })} />
+              </label>
+              <label>
+                有冇咩話題唔好掂？
+                <input value={form.offLimits} placeholder="留空即係冇"
+                  onChange={(e) => setForm({ ...form, offLimits: e.target.value })} />
+              </label>
+              <div className="secrecy-note">
+                <p>
+                  你寫嘅一切，只會係你同 GM 之間嘅秘密，並且會影響劇情。
+                  其他玩家唔會直接知道，但佢哋可以觀察劇情再作推測。
+                  例如：如果你設定目標係同 XX 結婚，一個叫 XX 嘅 NPC
+                  就會更常接近你嘅角色，其他人可能會留意到呢個現象，從而推測你寫咗啲乜。
+                </p>
+                <p>
+                  你隨時可以喺 WhatsApp 通知我更改。如果你介意，可以將上面留空，
+                  我會（喺 AI 協助下）按我對你嘅認識，生成你嘅遊戲數值。
+                </p>
+              </div>
+              <button type="submit" className="primary">登記，開工</button>
+              <p className="fineprint">
+                前端試版：資料暫時存喺你部機嘅瀏覽器。正式版會經後端儲存，
+                擲骰亦會喺後端進行，冇得改。
+              </p>
+            </form>
+          )}
+        </div>
+      </div>
+    )
+  }
+  const SALARIES = { saltfarm: 30, shiu: 80, lau: 70, wut: 60, cheung: 70, melexia: 100, other: 40 }
+  function startWork() {
+    const weathers = ['晴天', '陰天', '大風', '雨前悶熱', '毛毛雨']
+    const weather = weathers[Math.floor(Math.random() * weathers.length)]
+    const density = 18 + Math.floor(Math.random() * 14) // ideal 25-28
+    const strangers = [
+      { cues: '鞋好新，手好乾淨，入嚟先望閉路電視。', truth: 'informant', who: '線人' },
+      { cues: '拎住一袋散紙，手指有鹽漬，唔敢望人。', truth: 'desperate', who: '走投無路嘅街坊' },
+      { cues: '衫袖遮住紋身，講嘢帶西貢口音，企喺門口唔入。', truth: 'scout', who: '其他堂口嘅探子' },
+      { cues: '熟口熟面，照舊拎住兩支啤酒，笑住打招呼。', truth: 'customer', who: '熟客' },
+    ]
+    const stranger = strangers[Math.floor(Math.random() * strangers.length)]
+    const cargos = [
+      { cues: '貨倉有木箱，標住「鹹魚」，但冇鹹魚味。', truth: 'goods', who: '走私貨' },
+      { cues: '船尾坐住一個戴帽嘅女人，成程唔出聲，望住海。', truth: 'passenger', who: '偷渡客' },
+      { cues: '今晚真係鹹魚，臭到阿烈都皺眉。', truth: 'fish', who: '真鹹魚' },
+    ]
+    const cargo = cargos[Math.floor(Math.random() * cargos.length)]
+    setWorkState({ weather, density, hint: null, result: null, stranger, cargo })
+  }
+  function workHint() {
+    if (['shiu', 'lau', 'wut', 'cheung'].includes(player.job) && workState.stranger) {
+      const roll = 1 + Math.floor(Math.random() * 20) + modifier(player.stats.WIS)
+      const hints = {
+        informant: '佢嘅鞋太新，唔似嚟幫襯，似嚟睇嘢。',
+        desperate: '佢隻手震緊，係驚，唔係裝。',
+        scout: '佢企嘅位可以睇晒成間舖，係嚟探路。',
+        customer: '佢真係熟客，冇古怪。',
+      }
+      setWorkState({ ...workState,
+        hint: roll >= 12 ? `${hints[workState.stranger.truth]}（洞悉檢定 ${roll}）`
+          : `你睇唔出佢係咩人。（洞悉檢定 ${roll}）` })
+      return
+    }
+    const roll = 1 + Math.floor(Math.random() * 20) + modifier(player.stats.WIS)
+    const d = workState.density
+    const hint = roll >= 12
+      ? (d < 25 ? '蛋沉得低，鹵水未夠濃。' : d > 28 ? '蛋浮得太高，鹵水過濃，苦味將至。' : '蛋浮得啱啱好，鹵水正濃。')
+      : '你睇唔準，蛋浮浮沉沉。'
+    setWorkState({ ...workState, hint: `${hint}（察覺檢定 ${roll}）` })
+  }
+  function workDecide(choice) {
+    const d = workState.density
+    const base = SALARIES[player.job] || 40
+    let pay = 0, text = ''
+    if (player.job === 'saltfarm') {
+      if (choice === 'harvest') {
+        if (d >= 25 && d <= 28) { pay = base + 20; text = '鹵水正濃，鹽白而乾，阿高稱完點頭：「好鹽。」' }
+        else if (d < 25) { pay = Math.round(base / 2); text = '收得太早，鹽未成形，產量得一半。' }
+        else { pay = 10; text = '收得太遲，鹽帶苦味，阿路話唔入得廚房，只能平賣。' }
+      } else if (choice === 'wait') {
+        if (workState.weather.includes('雨')) { pay = 0; text = '落雨喇，鹵水被沖淡，今日白做。' }
+        else { pay = 10; text = '你決定等一日，先做雜務，人工少啲，鹵水繼續濃縮。' }
+      } else { pay = 15; text = '你放水重曬，保住鹽田，今日人工照計雜務。' }
+    } else if (player.job === 'lau' && ['main', 'small', 'refuse'].includes(choice)) {
+      const roll = 1 + Math.floor(Math.random() * 20) + modifier(player.stats.DEX)
+      const truth = workState.cargo.truth
+      if (choice === 'refuse') {
+        pay = 0
+        text = truth === 'passenger'
+          ? '你唔出船。戴帽嘅女人望咗你一眼，自己走咗。阿烈冇出聲，但記住咗。'
+          : '你唔出船，今晚冇人工。阿烈望住你，冇出聲。'
+      } else if (choice === 'main') {
+        if (roll >= 12) { pay = base + 40; text = `大路快船，避開巡邏，貨到西貢。原來係${workState.cargo.who}。` }
+        else { pay = 0; text = '大路撞正巡邏，貨要掉落海，你游水返嚟，人工冇咗。' }
+      } else {
+        pay = base
+        text = `石澳小路，慢但安全，貨到。原來係${workState.cargo.who}。`
+        if (truth === 'passenger') text += '佢落船前講咗句「唔該」，聲線好熟。'
+      }
+      text += `（隱匿檢定 ${roll}）`
+    } else if (['shiu', 'lau', 'wut', 'cheung'].includes(player.job)
+      && ['pass', 'toll', 'turn', 'follow'].includes(choice)) {
+      const truth = workState.stranger.truth
+      if (choice === 'pass') {
+        if (truth === 'customer') { pay = base + 10; text = '熟客照舊幫襯，仲請你飲啤酒。' }
+        else if (truth === 'desperate') { pay = base; text = '你放佢入嚟，佢買咗最平嘅嘢，走嗰陣同你講唔該。' }
+        else if (truth === 'informant') { pay = base; text = '你放佢入嚟。佢走咗之後，你先醒起佢望閉路電視嗰下。上面會知。' }
+        else { pay = base; text = '你放佢入嚟，佢睇咗一圈就走。其他堂口今晚會知你哋嘅佈置。' }
+      } else if (choice === 'toll') {
+        if (truth === 'desperate') { pay = base + 20; text = '你收咗佢嘅散紙。佢冇出聲，低頭走。呢筆錢好重。' }
+        else if (truth === 'customer') { pay = base + 10; text = '熟客照畀，笑住話「規矩我明」。' }
+        else { pay = base; text = `你收錢放行。原來佢係${workState.stranger.who}，錢買唔到安全。` }
+      } else if (choice === 'turn') {
+        if (truth === 'informant' || truth === 'scout') { pay = base + 20; text = `你趕走咗佢。事後證實佢係${workState.stranger.who}，上面讚你眼利。` }
+        else { pay = Math.round(base / 2); text = `你趕走咗佢。原來只係${workState.stranger.who}，街坊有微言，人工扣半。` }
+      } else {
+        const roll = 1 + Math.floor(Math.random() * 20) + modifier(player.stats.DEX)
+        if (roll >= 12) { pay = base + 30; text = `你跟到佢去邊，證實佢係${workState.stranger.who}，情報值錢。` }
+        else { pay = Math.round(base / 2); text = '你跟跟下跟失咗，仲畀人發現，人工扣半。' }
+        text += `（隱匿檢定 ${roll}）`
+      }
+    } else {
+      const roll = 1 + Math.floor(Math.random() * 20) + modifier(player.stats.CON)
+      if (choice === 'hard') {
+        pay = roll >= 12 ? base + 30 : Math.round(base / 2)
+        text = roll >= 12 ? '你搏命做，上面睇到，今日有獎金。' : '你搏命做但出錯，人工扣半。'
+      } else if (choice === 'steady') { pay = base; text = '穩穩陣陣做完一日，人工照計。' }
+      else { pay = Math.round(base / 2); text = '你偷懶半日，人工減半，冇人出聲——今次。' }
+      text += `（體質檢定 ${roll}）`
+    }
+    const now = new Date()
+    const entry = {
+      id: `w-${now.getTime()}`, author: player.name, type: '工作',
+      place: player.jobLabel, contact: '',
+      text: `${text} 今日人工：$${pay}。`,
+      at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
+    }
+    setState((st) => ({
+      ...st,
+      player: { ...st.player, money: st.player.money + pay,
+        lastWorkDate: formatDate(today) },
+      feed: [entry, ...st.feed],
+    }))
+    setWorkState({ ...workState, result: { pay, text } })
+  }
+
+  const chatLog = state.feed.filter((f) => f.type === '對話' || f.type === '交易')
+
+  return (
+    <div className="page">
+      <header className="topbar">
+        <button type="button" className="ghost reset-day" title="開發測試用：重置今日"
+          onClick={() => {
+            setWorkState(null)
+            setState((st) => ({ ...st, player: { ...st.player, lastWorkDate: null } }))
+          }}>↺ 重置今日</button>
+        <div>
+          <h1>寒港官堂鹽田</h1>
+          <p>{formatDate(today)} · {player.name}
+            {player.jobLabel ? ` · ${player.jobLabel}` : ' · 未有工'}</p>
+        </div>
+        <button type="button" className="ghost"
+          onClick={() => setState((s) => ({ ...s, loggedIn: false }))}>登出</button>
+      </header>
+
+      <nav className="tabs main-tabs">
+        {[['feed', '動態'], ['me', '我'], ['party', '同伴'],
+          ['chat', '對話紀錄'], ['world', '寒港']].map(([id, label]) => (
+          <button key={id} type="button"
+            className={tab === id ? 'tab active' : 'tab'}
+            onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </nav>
+
+      {tab === 'feed' && (
+        <section>
+          <form className="card form" onSubmit={submitAction}>
+            <div className="tabs">
+              {actionTypes.map((t) => (
+                <button key={t} type="button"
+                  className={actionType === t ? 'tab active' : 'tab'}
+                  onClick={() => setActionType(t)}>{t}</button>
+              ))}
+            </div>
+            {actionType === '搵工' && player.quitCooldownUntil
+              && Date.now() < player.quitCooldownUntil && (
+              <p className="error">你啱啱辭工，未來兩日唔可以搵新工。等冷靜期過咗先再嚟。</p>
+            )}
+            {actionType === '搵工' && (
+              <>
+                <button type="submit" className="primary">提交搵工</button>
+                <label>
+                  揀一份工
+                  <select value={jobChoice} onChange={(e) => setJobChoice(e.target.value)}>
+                    <option value="saltfarm">官堂鹽田</option>
+                    <option value="other">其他</option>
+                  </select>
+                </label>
+                {jobChoice === 'saltfarm' ? (
+                  <>
+                    <p className="fineprint">工作地點：駱駝漆大廈第二座（鹽倉）</p>
+                    <PinMap value="官堂（駱駝漆大廈第二座）" onChange={() => {}} />
+                  </>
+                ) : (
+                  <>
+                    <label>
+                      你想做咩工？
+                      <input value={jobOther} placeholder="例如：加入胡氏堂、教書、走私、開檔"
+                        onChange={(e) => setJobOther(e.target.value)} />
+                    </label>
+                    <p className="fineprint">喺邊度做？撳地圖揀地點。</p>
+                    <PinMap value={place} onChange={setPlace} />
+                  </>
+                )}
+              </>
+            )}
+            {['社交', '探索', '搬屋'].includes(actionType) && (
+              <PinMap value={place} onChange={setPlace} />
+            )}
+            {(actionType === '交易' || actionType === '對話') && (
+              <label>
+                揀一位主要聯絡人
+                <select value={contact} required onChange={(e) => setContact(e.target.value)}>
+                  <option value="">（未揀）</option>
+                  {mainContacts.map((c) => (
+                    <option key={c.name} value={c.name}>{c.name}（{c.role}）</option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {actionType === '工作' && (
+              <div className="work-game">
+                <div className="check-row">
+                  <button type="button" className="ghost"
+                    onClick={() => {
+                      if (!window.confirm('你確定要辭工？辭工之後，未來兩日唔可以搵新工。')) return
+                      setWorkState(null)
+                      setActionType('搵工')
+                      setState((st) => ({
+                        ...st,
+                        player: { ...st.player, job: null, jobLabel: '',
+                          quitCooldownUntil: Date.now() + 2 * 24 * 3600 * 1000 },
+                        feed: [{
+                          id: `q-${Date.now()}`, author: player.name, type: '辭工',
+                          place: '', contact: '', text: '我辭咗工。未來兩日，唔可以搵新工。',
+                          at: formatDate(today), dice: null,
+                        }, ...st.feed],
+                      }))
+                    }}>辭工</button>
+                  <span className="fineprint">警告：辭工之後，未來兩日唔可以搵新工。</span>
+                </div>
+                {player.lastWorkDate === formatDate(today) && !workState?.result ? (
+                  <p>今日已經做完工，人工已出。聽日再嚟。</p>
+                ) : !workState ? (
+                  <>
+                    <p>{player.job === 'saltfarm'
+                      ? '今日嘅工作：睇鹵水。判斷鹵水濃度，決定收鹽、等一日、定放水。'
+                      : player.job === 'lau'
+                        ? '今日嘅工作：睇船。今晚有船出西貢，貨係咩，你唔好問。'
+                        : ['shiu', 'wut', 'cheung'].includes(player.job)
+                          ? '今日嘅工作：睇人。門口會有人嚟，係客、係線、定係探子，你話事。'
+                          : `今日喺${player.jobLabel}開工。點做，由你決定。`}
+                      基本日薪 ${ { saltfarm: 30, shiu: 80, lau: 70, wut: 60, cheung: 70, melexia: 100, other: 40 }[player.job] || 40 }。</p>
+                    <button type="button" className="primary" onClick={startWork}>開工</button>
+                  </>
+                ) : workState.result ? (
+                  <p>{workState.result.text}<br />
+                    <strong>今日人工：${workState.result.pay}</strong>（已入帳，現有 ${player.money}）</p>
+                ) : (
+                  <>
+                    <WeatherVisual weather={workState.weather}
+                      density={workState.density} tested={!!workState.hint}
+                      showEgg={player.job === 'saltfarm' && !!workState.hint} />
+                    {workState.hint && (
+                      <p>天氣：{workState.weather}。蛋浮喺鹵水上面，高度反映濃度。</p>
+                    )}
+                    {player.job === 'lau' && workState.cargo && (
+                      <p>今晚嘅船：{workState.cargo.cues}</p>
+                    )}
+                    {['shiu', 'wut', 'cheung'].includes(player.job) && workState.stranger && (
+                      <p>門口嚟咗個人：{workState.stranger.cues}</p>
+                    )}
+                    {workState.hint && <p className="fineprint">{workState.hint}</p>}
+                    <div className="check-row">
+                      {player.job === 'saltfarm' ? (
+                        <>
+                          <button type="button" className="ghost" onClick={workHint}>用蛋試鹵水（察覺）</button>
+                          <button type="button" className="primary" onClick={() => workDecide('harvest')}>收鹽</button>
+                          <button type="button" className="ghost" onClick={() => workDecide('wait')}>等一日</button>
+                          <button type="button" className="ghost" onClick={() => workDecide('drain')}>放水重曬</button>
+                        </>
+                      ) : player.job === 'lau' ? (
+                        <>
+                          <button type="button" className="primary" onClick={() => workDecide('main')}>大路快船（隱匿檢定）</button>
+                          <button type="button" className="ghost" onClick={() => workDecide('small')}>石澳小路</button>
+                          <button type="button" className="ghost" onClick={() => workDecide('refuse')}>唔出船</button>
+                        </>
+                      ) : ['shiu', 'wut', 'cheung'].includes(player.job) ? (
+                        <>
+                          <button type="button" className="ghost" onClick={workHint}>睇真啲（洞悉）</button>
+                          <button type="button" className="primary" onClick={() => workDecide('pass')}>放行</button>
+                          <button type="button" className="ghost" onClick={() => workDecide('toll')}>收錢</button>
+                          <button type="button" className="ghost" onClick={() => workDecide('turn')}>趕走</button>
+                          <button type="button" className="ghost" onClick={() => workDecide('follow')}>跟蹤（隱匿檢定）</button>
+                        </>
+                      ) : (
+                        <>
+                          <button type="button" className="primary" onClick={() => workDecide('hard')}>搏命做（體質檢定）</button>
+                          <button type="button" className="ghost" onClick={() => workDecide('steady')}>穩陣做</button>
+                          <button type="button" className="ghost" onClick={() => workDecide('slack')}>偷懶</button>
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+            {!['工作', '搵工'].includes(actionType) && (
+              <>
+                <label>
+                  {actionType === '搬屋' ? '' : '你做咩？'}
+                  <textarea value={actionText} rows={3}
+                    placeholder="寫低你嘅行動，GM 會回覆結果"
+                    onChange={(e) => setActionText(e.target.value)} />
+                </label>
+                <button type="submit" className="primary">提交{actionType}</button>
+              </>
+            )}
+          </form>
+          <div className="feed">
+            {state.feed.map((f) => (
+              <article key={f.id} className="card feed-item">
+                <header>
+                  <strong>{f.author}</strong>
+                  <span>{f.type}{f.place ? ` · ${f.place}` : ''}
+                    {f.contact ? ` · 同${f.contact}` : ''} · {f.at}</span>
+                </header>
+                <p>{f.text}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {tab === 'me' && (
+        <section className="card">
+          <h2>{player.name}</h2>
+          <div className="pill-row">
+            <span className="pill">生命 {player.hp}/{player.hpMax}</span>
+            <span className="pill">精神 {player.spirit ?? 100}/{player.spiritMax ?? 100}</span>
+            <span className="pill">錢 ${player.money}</span>
+            <span className="pill">工作 {player.jobLabel || '未有工'}</span>
+            <span className="pill">住處 {player.home || '（未填）'}</span>
+          </div>
+          <h3>六圍能力</h3>
+          <Radar stats={player.stats} />
+          <div className="ability-list">
+            {ABILITIES.map((a) => (
+              <div key={a.key}>{a.label}：{player.stats[a.key]}
+                （{fmtMod(modifier(player.stats[a.key]))}）</div>
+            ))}
+          </div>
+          <h3>18 技能</h3>
+          <div className="skill-grid">
+            {SKILLS.map(([name, ability]) => {
+              const bonus = modifier(player.stats[ability])
+                + (player.proficient?.includes(name) ? 2 : 0)
+              return (
+                <div key={name} className="skill-row">
+                  <span>{name}（{ability}）</span><strong>{fmtMod(bonus)}</strong>
+                </div>
+              )
+            })}
+          </div>
+          <h3>技能檢定 Skill Check</h3>
+          <div className="check-row">
+            <select value={checkSkill} onChange={(e) => setCheckSkill(e.target.value)}>
+              {SKILLS.map(([name]) => <option key={name} value={name}>{name}</option>)}
+            </select>
+            <button type="button" className="primary" onClick={skillCheck}>擲 d20</button>
+          </div>
+          {checkResult && (
+            <p className="check-result">
+              {checkResult.name}：d20 = {checkResult.roll}
+              {checkResult.roll === 20 && '（大成功！）'}
+              {checkResult.roll === 1 && '（大失敗…）'}
+              {' '}{fmtMod(checkResult.bonus)} = <strong>{checkResult.total}</strong>
+            </p>
+          )}
+          <h3>物品</h3>
+          <div className="pill-row">
+            {player.inventory.map((item) => (
+              <span key={item} className="pill">{item}</span>
+            ))}
+          </div>
+          <h3>登記資料</h3>
+          <dl className="reg-list">
+            <div><dt>鹽田員工名</dt><dd>{player.name}</dd></div>
+            <div><dt>真名</dt><dd>{player.realName || '（未填）'}</dd></div>
+            <div><dt>真男／女</dt><dd>{player.gender}</dd></div>
+            <div><dt>邊個帶你入鹽田</dt><dd>{player.referredBy || '（未填）'}</dd></div>
+            <div><dt>點解當初會入鹽田</dt><dd>{player.whyJoined || '（未填）'}</dd></div>
+            <div><dt>幾時入鹽田</dt><dd>{player.joinedWhen || '（未填）'}</dd></div>
+            <div><dt>{player.registeredAt || ''} 年齡</dt><dd>{player.age || '（未填）'}</dd></div>
+            <div><dt>{player.registeredAt || ''} 住邊度</dt><dd>{player.home || '（未填）'}</dd></div>
+            <div><dt>興趣喜好／生活技能</dt><dd>{player.skills || '（未填）'}</dd></div>
+          </dl>
+          {[['goal', '人生目標', true], ['lifeEvents', '人生大事', true],
+            ['offLimits', '有冇咩話題唔好掂', false]].map(([field, label, weekly]) => (
+            <div key={field} className="editable-field">
+              <h3>{label}</h3>
+              <p>{player[field] || '（未填）'}</p>
+              <p className="fineprint">
+                最後更新：{player[`${field}UpdatedAt`] || '登記時'}
+                ' · 每星期只可更新一次'
+              </p>
+              {editField === field ? (
+                <>
+                  <textarea value={editText} rows={3}
+                    onChange={(e) => setEditText(e.target.value)} />
+                  <div className="check-row">
+                    <button type="button" className="primary"
+                      onClick={() => updateField(field)}>儲存</button>
+                    <button type="button" className="ghost"
+                      onClick={() => setEditField(null)}>取消</button>
+                  </div>
+                </>
+              ) : (
+                <div className="check-row">
+                  <button type="button" className="ghost"
+                    disabled={!canUpdateWeekly(field)}
+                    onClick={() => { setEditField(field); setEditText(player[field] || '') }}>
+                    更新{label}
+                  </button>
+                  {weekly && (player[`${field}Log`] || []).length > 0 && (
+                    <button type="button" className="ghost"
+                      onClick={() => setShowHistory(showHistory === field ? null : field)}>
+                      睇返之前嘅版本
+                    </button>
+                  )}
+                </div>
+              )}
+              {showHistory === field && (
+                <ul className="history-list">
+                  {[...(player[`${field}Log`] || [])].reverse().map((h, i) => (
+                    <li key={i}><span>{h.at}</span>{h.text || '（未填）'}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
+
+      {tab === 'party' && (
+        <section className="card">
+          <h2>主要聯絡人</h2>
+          <p className="fineprint">你工作上嘅人，同埋同你做咗朋友嘅其他玩家。</p>
+          {mainContacts.length === 0 && <p>未有主要聯絡人 — 先去搵工，或者識多啲人。</p>}
+          {mainContacts.map((c) => (
+            <div key={c.name} className="contact-row">
+              <strong>{c.name}</strong><span>{c.role}</span>
+              <span className="fineprint">最後見到：{c.lastSeen || '—'}</span>
+            </div>
+          ))}
+          <h2>其他聯絡人</h2>
+          <p className="fineprint">以前堂口嘅人、舊朋友、萍水相逢嘅人。</p>
+          {otherContacts.length === 0 && <p>未有其他聯絡人。</p>}
+          {otherContacts.map((c) => (
+            <div key={c.name} className="contact-row">
+              <strong>{c.name}</strong><span>{c.role}</span>
+              <span className="fineprint">最後見到：{c.lastSeen || '—'}</span>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {tab === 'chat' && (
+        <section className="card">
+          <h2>對話紀錄</h2>
+          {!chatSel ? (
+            <>
+              <h3>私人訊息</h3>
+              {mainContacts.map((c) => (
+                <button key={c.name} type="button" className="chat-select"
+                  onClick={() => setChatSel({ kind: 'private', name: c.name })}>
+                  <strong>{c.name}</strong><span>{c.role}</span>
+                </button>
+              ))}
+              {otherContacts.map((c) => (
+                <button key={c.name} type="button" className="chat-select"
+                  onClick={() => setChatSel({ kind: 'private', name: c.name })}>
+                  <strong>{c.name}</strong><span>{c.role}</span>
+                </button>
+              ))}
+              <h3>群組</h3>
+              {['官堂鹽田', '鹽田核心成員', '寒港公告'].map((g) => (
+                <button key={g} type="button" className="chat-select"
+                  onClick={() => setChatSel({ kind: 'group', name: g })}>
+                  <strong>{g}</strong><span>群組</span>
+                </button>
+              ))}
+            </>
+          ) : (
+            <>
+              <div className="check-row">
+                <button type="button" className="ghost" onClick={() => setChatSel(null)}>
+                  ← 返去揀對話
+                </button>
+                <strong>{chatSel.name}</strong>
+                <span className="fineprint">{chatSel.kind === 'group' ? '群組' : '私人訊息'}</span>
+              </div>
+              <div className="chat-log">
+                {[...chatLog].reverse()
+                  .filter((f) => chatSel.kind === 'group'
+                    ? (f.place === chatSel.name || f.type === '公告')
+                    : (f.contact === chatSel.name || f.author === chatSel.name))
+                  .map((f) => (
+                    <div key={f.id} className={f.author === player.name ? 'bubble mine' : 'bubble'}>
+                      <header>{f.author}{f.contact ? ` → ${f.contact}` : ''}
+                        <span>{f.type} · {f.at}</span></header>
+                      <p>{f.text}</p>
+                    </div>
+                  ))}
+                {chatLog.filter((f) => chatSel.kind === 'group'
+                  ? (f.place === chatSel.name || f.type === '公告')
+                  : (f.contact === chatSel.name || f.author === chatSel.name)).length === 0
+                  && <p>呢個對話未有訊息。</p>}
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {tab === 'world' && (
+        <section className="card">
+          <h2>寒港</h2>
+          <p>
+            寒港係 #817 嘅香港：科技落後，好多人捱餓，黑幫、打劫、販毒、詐騙周圍都係。
+            官堂鹽田喺官堂灣，2021年12月22日開工，好似五十年代嘅鹽田咁。
+            你唔一定要加入鹽田——佢係一個安全嘅中心，提供工作機會。
+            加入，你會識到五位核心成員；唔加入，你可以喺寒港四圍行，
+            可能會撞到其他玩家。而官堂出面好危險。
+          </p>
+          <h3>我嘅筆記</h3>
+          <div className="note-list">
+            {(Array.isArray(state.notes) ? state.notes : []).map((n, i) => (
+              <div key={i} className="note-item">
+                <button type="button" className="chat-select"
+                  onClick={() => setOpenNote(openNote === i ? null : i)}>
+                  <strong>{n.title}</strong><span>{n.at}</span>
+                </button>
+                {openNote === i && <p className="note-body">{n.body}</p>}
+              </div>
+            ))}
+            {(Array.isArray(state.notes) ? state.notes : []).length === 0
+              && <p className="fineprint">未有筆記。</p>}
+          </div>
+          <label>
+            筆記標題
+            <input value={noteTitle} placeholder="例如：阿烈嘅人喺西貢出現"
+              onChange={(e) => setNoteTitle(e.target.value)} />
+          </label>
+          <label>
+            筆記內容
+            <textarea rows={6} className="notes" value={noteBody}
+              placeholder="寫低你查到嘅嘢、懷疑嘅人、記住嘅地點…只有你睇到。"
+              onChange={(e) => setNoteBody(e.target.value)} />
+          </label>
+          <button type="button" className="primary"
+            disabled={!noteTitle.trim() || !noteBody.trim()}
+            onClick={() => {
+              const note = { title: noteTitle.trim(), body: noteBody.trim(),
+                at: formatDate(today) }
+              setState((st) => ({ ...st,
+                notes: [...(Array.isArray(st.notes) ? st.notes : []), note] }))
+              setNoteTitle(''); setNoteBody('')
+            }}>儲存筆記</button>
+        </section>
+      )}
+    </div>
+  )
+}
