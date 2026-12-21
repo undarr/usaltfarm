@@ -39,6 +39,7 @@ textarea { resize: vertical; line-height: 1.6; }
 .dice-box button { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; }
 .roll-result { color: var(--accent); }
 .feed { display: grid; gap: 12px; }
+.feed-date { margin: 8px 0 0; color: var(--muted); font-size: .95rem; }
 .entry-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .entry-type { color: var(--accent-strong); border: 1px solid var(--border); border-radius: 999px; padding: 1px 10px; font-size: .8rem; }
 .entry-head time { color: var(--muted); font-size: .85rem; margin-left: auto; }

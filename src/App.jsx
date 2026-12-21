@@ -49,14 +49,30 @@ const PLACES = [
   { name: '薄扶林（香港大學）', x: 44, y: 72, lat: 22.284, lng: 114.137 }, { name: '大嶼山', x: 20, y: 64, lat: 22.262, lng: 113.942 },
   { name: '寶琳', x: 78, y: 54, lat: 22.322, lng: 114.255 }, { name: '長洲', x: 30, y: 78, lat: 22.208, lng: 114.028 },
 ]
-const SEED_FEED = [
-  { id: 'seed-1', author: 'DM', type: '公告', place: '官堂鹽田', contact: '',
-    text: '2021年12月22日，官堂鹽田正式開工。寒港嘅冬天好凍，鹽係錢，鹽係命。嚟到嘅人，先食一碗熱粥，然後開工。',
-    at: '2021-12-22 08:00', dice: null },
-  { id: 'seed-2', author: '阿衛', type: '對話', place: '官堂鹽田', contact: '阿衛',
-    text: '「新嚟嘅，記住三件事：鹽唔好濕水，夜晚唔好一個人出官堂，有人問你鹽田嘅事，唔好亂答。」',
-    at: '2021-12-22 08:15', dice: null },
+const REMOVED_SEED_TEXTS = [
+  '2021年12月22日，官堂鹽田正式開工。寒港嘅冬天好凍，鹽係錢，鹽係命。嚟到嘅人，先食一碗熱粥，然後開工。',
+  '「新嚟嘅，記住三件事：鹽唔好濕水，夜晚唔好一個人出官堂，有人問你鹽田嘅事，唔好亂答。」',
 ]
+function isRemovedSeed(f) {
+  return f && (f.id === 'seed-1' || f.id === 'seed-2' || REMOVED_SEED_TEXTS.includes(f.text))
+}
+function feedDateLabel(at) {
+  if (!at) return '日期不詳'
+  const cn = String(at).match(/^(\d{4}年\d{1,2}月\d{1,2}日)/)
+  if (cn) return cn[1]
+  const iso = String(at).match(/^(\d{4})-(\d{2})-(\d{2})/)
+  if (iso) return `${iso[1]}年${Number(iso[2])}月${Number(iso[3])}日`
+  return String(at).split(' ')[0]
+}
+function feedTimeValue(at) {
+  if (!at) return 0
+  const cn = String(at).match(/(\d{4})年(\d{1,2})月(\d{1,2})日\s*(\d{1,2}):(\d{2})/)
+  if (cn) return new Date(+cn[1], +cn[2] - 1, +cn[3], +cn[4], +cn[5]).getTime()
+  const cnDate = String(at).match(/(\d{4})年(\d{1,2})月(\d{1,2})日/)
+  if (cnDate) return new Date(+cnDate[1], +cnDate[2] - 1, +cnDate[3]).getTime()
+  const t = new Date(String(at).replace(' ', 'T')).getTime()
+  return Number.isNaN(t) ? 0 : t
+}
 
 const HK_BOUNDS = [[22.13, 113.82], [22.58, 114.46]]
 const SEED_GAME_NOTES = [
@@ -132,10 +148,10 @@ function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY)
     if (raw) {
       const parsed = JSON.parse(raw)
-      return { ...parsed, player: migratePlayer(parsed.player, parsed.notes) }
+      return { ...parsed, feed: (Array.isArray(parsed.feed) ? parsed.feed : []).filter((f) => !isRemovedSeed(f)), player: migratePlayer(parsed.player, parsed.notes) }
     }
   } catch { /* fresh */ }
-  return { player: null, loggedIn: false, feed: SEED_FEED, notes: [] }
+  return { player: null, loggedIn: false, feed: [], notes: [] }
 }
 function Radar({ stats }) {
   const cx = 110, cy = 105, R = 78
@@ -746,9 +762,24 @@ export default function App() {
     const stats = {}
     ABILITIES.forEach((a, i) => { stats[a.key] = STANDARD_ARRAY[i] })
     setActionType('搵工')
+    const regNow = new Date()
+    const regAt = `${formatDate(inGameDate())} ${regNow.toTimeString().slice(0, 5)}`
+    const welcomeEntry = {
+      id: `welcome-${regNow.getTime()}`, author: 'DM Ulfred', type: '公告',
+      place: '', contact: '',
+      text: '歡迎嚟到寒港。遊戲詳情寫晒喺『筆記』入面嘅『遊戲筆記』，開工之前記得去睇一睇。',
+      at: regAt, dice: null,
+    }
+    const lifeEntry = {
+      id: `life-${regNow.getTime()}`, author: 'DM Ulfred', type: '公告',
+      place: '', contact: '',
+      text: `${form.name.trim()} became ${form.gender === '女' ? 'her' : 'his'} life living in 寒港 in ${formatDate(inGameDate())}.`,
+      at: regAt, dice: null,
+    }
     setState((s) => ({
       ...s,
       loggedIn: true,
+      feed: [lifeEntry, welcomeEntry, ...(Array.isArray(s.feed) ? s.feed : []).filter((f) => !isRemovedSeed(f))],
       player: {
         name: form.name.trim(), pin: form.pin.trim(),
         realName: form.realName.trim(), gender: form.gender,
@@ -1564,16 +1595,25 @@ export default function App() {
             )}
           </form>
           <div className="feed">
-            {state.feed.map((f) => (
-              <article key={f.id} className="card feed-item">
-                <header>
-                  <strong>{f.author}</strong>
-                  <span>{f.type}{f.place ? ` · ${f.place}` : ''}
-                    {f.contact ? ` · 同${f.contact}` : ''} · {f.at}</span>
-                </header>
-                <p>{f.text}</p>
-              </article>
-            ))}
+            {[...state.feed]
+              .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
+              .map((f, i, arr) => {
+                const dateLabel = feedDateLabel(f.at)
+                const showDate = i === 0 || feedDateLabel(arr[i - 1].at) !== dateLabel
+                return (
+                  <React.Fragment key={f.id}>
+                    {showDate && <h3 className="feed-date">{dateLabel}</h3>}
+                    <article className="card feed-item">
+                      <header>
+                        <strong>{f.author}</strong>
+                        <span>{f.type}{f.place ? ` · ${f.place}` : ''}
+                          {f.contact ? ` · 同${f.contact}` : ''} · {f.at}</span>
+                      </header>
+                      <p>{f.text}</p>
+                    </article>
+                  </React.Fragment>
+                )
+              })}
           </div>
         </section>
       )}
