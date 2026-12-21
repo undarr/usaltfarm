@@ -771,7 +771,7 @@ export default function App() {
               {actionTypes.map((t) => (
                 <button key={t} type="button"
                   className={actionType === t ? 'tab active' : 'tab'}
-                  onClick={() => setActionType(t)}>{t}</button>
+                  onClick={() => { setActionType(t); setPlace(''); setPlacePos(null) }}>{t}</button>
               ))}
             </div>
             {actionType === '搵工' && (
@@ -807,7 +807,7 @@ export default function App() {
               </>
             )}
             {['社交', '探索', '搬屋'].includes(actionType) && (
-              <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} markerEmoji={actionType === '社交' ? '🎉' : actionType === '探索' ? '🔍' : undefined} />
+              <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} key={actionType} markerEmoji={actionType === '社交' ? '🎉' : actionType === '探索' ? '🔍' : '📦'} />
             )}
             {(actionType === '交易' || actionType === '對話') && (
               <label>
@@ -831,7 +831,7 @@ export default function App() {
                       setState((st) => ({
                         ...st,
                         player: { ...st.player, job: null, jobLabel: '',
-                          quitCooldownUntil: Date.now() + 2 * 24 * 3600 * 1000 },
+                          workPos: null, quitCooldownUntil: Date.now() + 2 * 24 * 3600 * 1000 },
                         feed: [{
                           id: `q-${Date.now()}`, author: player.name, type: '辭工',
                           place: '', contact: '', text: '我辭咗工。未來兩日，唔可以搵新工。',
