@@ -248,9 +248,9 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
     routeLayerRef.current = group
   }
   React.useEffect(() => {
-    if (animate) return
+    if (!route || !route.flatPolyline) return
     if (mapRef.current && window.L) drawRoute(mapRef.current)
-  }, [route, routeColor, animate])
+  }, [route, routeColor])
   React.useEffect(() => {
     const map = mapRef.current
     if (!map || !window.L) return
@@ -262,6 +262,7 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
     sync(homeMarkerRef, homePos, '🏠', '你屋企')
     sync(workMarkerRef, workPos, '🏢', '工作地點')
     sync(currentMarkerRef, currentPos, '🙂', '你而家喺度')
+    if (currentMarkerRef.current) currentMarkerRef.current.setZIndexOffset(2000)
     if (currentMarkerRef.current) {
       const el = currentMarkerRef.current.getElement()
       if (el) el.style.display = animate ? 'none' : ''
@@ -269,12 +270,9 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
     if (selectedPos && markerEmoji) {
       if (markerRef.current) markerRef.current.setLatLng([selectedPos.lat, selectedPos.lng])
       else markerRef.current = emojiMarker(map, selectedPos, markerEmoji, '已選地點')
-      markerRef.current.setZIndexOffset(1200)
+      markerRef.current.setZIndexOffset(500)
       const el = markerRef.current.getElement()
       if (el) el.style.display = ''
-    } else if (markerRef.current) {
-      markerRef.current.remove()
-      markerRef.current = null
     }
   }, [homePos, workPos, currentPos, selectedPos, markerEmoji, animate])
   const animDoneRef = React.useRef(null)
@@ -301,8 +299,8 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
       }
       const total = cum[cum.length - 1] || 1
       marker = window.L.marker(pts[0], {
-        icon: window.L.divIcon({ className: 'home-marker travel-marker', html: '🙂', iconSize: [48, 48], iconAnchor: [24, 24] }),
-        zIndexOffset: 1000, interactive: false,
+        icon: window.L.divIcon({ className: 'home-marker', html: '🙂', iconSize: [24, 24], iconAnchor: [12, 12] }),
+        zIndexOffset: 2000, interactive: false,
       }).addTo(map)
       const duration = animate.seconds * 1000
       const t0 = Date.now()
@@ -348,6 +346,7 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
       }
       drawRoute(map)
       if (!readOnly) map.on('click', async (e) => {
+        if (propsRef.current.animate) return
         setMsg('搵緊最近嘅路…')
         try {
           const snapped = await snapToRoad(e.latlng.lat, e.latlng.lng)
