@@ -208,11 +208,41 @@ function emojiMarker(map, pos, emoji, label) {
     icon: window.L.divIcon({ className: 'home-marker', html: emoji, iconSize: [24, 24], iconAnchor: [12, 12] }),
   }).addTo(map).bindTooltip(label)
 }
-function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, readOnly, labelOnTop }) {
+function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, readOnly, labelOnTop, route, routeColor, hideLabel }) {
   const ref = React.useRef(null)
   const mapRef = React.useRef(null)
   const markerRef = React.useRef(null)
+  const routeLayerRef = React.useRef(null)
+  const routeRef = React.useRef(null)
+  routeRef.current = { route, routeColor }
   const [msg, setMsg] = React.useState('')
+  function drawRoute(map) {
+    if (routeLayerRef.current) { routeLayerRef.current.remove(); routeLayerRef.current = null }
+    const { route: r, routeColor: color } = routeRef.current
+    if (!r || !r.flatPolyline || r.flatPolyline.length < 4) return
+    const pts = []
+    for (let i = 0; i < r.flatPolyline.length; i += 2) {
+      pts.push([r.flatPolyline[i], r.flatPolyline[i + 1]])
+    }
+    const group = window.L.layerGroup()
+    let segStart = 0
+    for (let i = 1; i <= pts.length - 1; i++) {
+      const water = r.waterFlags ? r.waterFlags[i - 1] : 0
+      const nextWater = i < pts.length - 1 && r.waterFlags ? r.waterFlags[i] : null
+      if (i === pts.length - 1 || nextWater !== water) {
+        window.L.polyline(pts.slice(segStart, i + 1), {
+          color: color || '#2563eb', weight: 4, opacity: 0.9,
+          dashArray: water ? '6 6' : null,
+        }).addTo(group)
+        segStart = i
+      }
+    }
+    group.addTo(map)
+    routeLayerRef.current = group
+  }
+  React.useEffect(() => {
+    if (mapRef.current && window.L) drawRoute(mapRef.current)
+  }, [route, routeColor])
   React.useEffect(() => {
     let cancelled = false
     function init() {
@@ -224,6 +254,7 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, re
       emojiMarker(map, homePos, '🏠', '你屋企')
       emojiMarker(map, workPos, '🏢', '工作地點')
       emojiMarker(map, currentPos, '🙂', '你而家喺度')
+      drawRoute(map)
       if (!readOnly) map.on('click', async (e) => {
         setMsg('搵緊最近嘅路…')
         try {
@@ -265,9 +296,9 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, re
   }, [])
   return (
     <div className="pinmap">
-      {labelOnTop && <p className="fineprint">{msg || (value ? `已選地點：${value}` : '撳地圖上面嘅地點嚟揀')}</p>}
+      {labelOnTop && !hideLabel && <p className="fineprint">{msg || (value ? `已選地點：${value}` : '撳地圖上面嘅地點嚟揀')}</p>}
       <div ref={ref} className="real-map" />
-      {!labelOnTop && <p className="fineprint">{msg || (value ? `已選地點：${value}` : '撳地圖上面嘅地點嚟揀')}</p>}
+      {!labelOnTop && !hideLabel && <p className="fineprint">{msg || (value ? `已選地點：${value}` : '撳地圖上面嘅地點嚟揀')}</p>}
     </div>
   )
 }
@@ -402,6 +433,8 @@ export default function App() {
   const [openNote, setOpenNote] = useState(null)
   const [chatSel, setChatSel] = useState(null)
   const [workState, setWorkState] = useState(null)
+  const [routeInfo, setRouteInfo] = useState(null)
+  const [commuted, setCommuted] = useState(false)
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)) } catch { /* ignore */ }
@@ -409,6 +442,7 @@ export default function App() {
 
   const today = useMemo(() => inGameDate(), [])
   const player = state.loggedIn ? state.player : null
+  useEffect(() => { setCommuted(false) }, [player?.lastSleepDate])
   useEffect(() => {
     if (!player) return
     const todayStr = formatDate(today)
@@ -498,6 +532,48 @@ export default function App() {
     if (!res || !Number.isFinite(res.totalDist)) return null
     return res
   }
+  const officePos = actionType === '搵工'
+    ? (jobChoice === 'saltfarm' ? { lat: 22.312, lng: 114.226 } : placePos)
+    : player?.workPos
+  const routeFrom = !player ? null
+    : actionType === '搵工' ? player.homePos
+    : ['工作', '社交', '探索'].includes(actionType) ? player.currentPos : null
+  const routeTo = !player ? null
+    : actionType === '搵工' || actionType === '工作' ? officePos
+    : ['社交', '探索'].includes(actionType) ? placePos : null
+  const routeKey = routeFrom && routeTo
+    ? `${actionType}|${routeFrom.lat},${routeFrom.lng}|${routeTo.lat},${routeTo.lng}` : ''
+  useEffect(() => {
+    if (!routeKey || !player) { setRouteInfo(null); return }
+    let cancelled = false
+    setRouteInfo({ key: routeKey, loading: true })
+    routeBetween(routeFrom, routeTo)
+      .then((res) => {
+        if (cancelled) return
+        setRouteInfo(res
+          ? { key: routeKey, totalDist: res.totalDist,
+              flatPolyline: res.flatPolyline, waterFlags: res.waterFlags,
+              travel: transportCost(player, res.totalDist) }
+          : { key: routeKey, error: true })
+      })
+      .catch(() => { if (!cancelled) setRouteInfo({ key: routeKey, error: true }) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey])
+  const shownRoute = routeInfo && routeInfo.key === routeKey ? routeInfo : null
+  function routeLine(prefix) {
+    if (!routeTo) return <p className="fineprint">撳地圖揀地點之後，會顯示路程同交通精神。</p>
+    if (!shownRoute || shownRoute.loading) return <p className="fineprint">計緊路程…</p>
+    if (shownRoute.error) return <p className="fineprint">搵唔到去嗰度嘅路。</p>
+    return (
+      <p className="fineprint">
+        {prefix}路程 {(shownRoute.totalDist / 1000).toFixed(1)} 公里 ·
+        交通精神 {shownRoute.travel}
+        {['社交', '探索'].includes(actionType)
+          && ` · 合共精神 ${actionCost(player, actionType) + shownRoute.travel}`}
+      </p>
+    )
+  }
   async function submitAction(e) {
     e.preventDefault()
     if (busy) return
@@ -556,7 +632,7 @@ export default function App() {
       text = text || `我決定去${label}做嘢。`
     }
     if (['社交', '探索'].includes(actionType)) {
-      text += `（路程 ${(route.totalDist / 1000).toFixed(1)} 公里，運輸精神 -${travel}，合共 -${cost}）`
+      text += `（路程 ${(route.totalDist / 1000).toFixed(1)} 公里，交通精神 -${travel}，合共 -${cost}）`
     }
     if (actionType === '搬屋') {
       text = text || `我搬咗去${place}住。`
@@ -754,25 +830,46 @@ export default function App() {
     )
   }
   const SALARIES = { saltfarm: 30, shiu: 80, lau: 70, wut: 60, cheung: 70, melexia: 100, other: 40 }
-  async function startWork() {
-    if (busy) return
-    let travel = 0
-    let travelDist = 0
-    if (player.workPos && player.currentPos) {
+  async function goToWork() {
+    if (busy || !player.workPos) return
+    let route = shownRoute && !shownRoute.loading && !shownRoute.error ? shownRoute : null
+    if (!route) {
       setBusy(true)
-      let route = null
       try { route = await routeBetween(player.currentPos, player.workPos) } catch { route = null }
       setBusy(false)
-      if (!route) {
-        setActionError('搵唔到去工作地點嘅路，冇扣精神。')
-        return
-      }
-      travelDist = route.totalDist
-      travel = transportCost(player, travelDist)
+      if (!route) { setActionError('搵唔到去工作地點嘅路，冇扣精神。'); return }
+      route = { ...route, travel: transportCost(player, route.totalDist) }
     }
-    const totalCost = actionCost(player, '工作') + travel
+    const travel = route.travel
+    const workCost = actionCost(player, '工作')
+    if (spiritOf(player) < travel + workCost) {
+      setActionError(`精神唔夠返公司開工（交通 ${travel} + 工作 ${workCost}，你得返 ${spiritOf(player)}）。瞓一覺聽日會恢復。`)
+      return
+    }
+    setActionError('')
+    const now = new Date()
+    const entry = {
+      id: `c-${now.getTime()}`, author: player.name, type: '交通',
+      place: player.jobLabel, contact: '',
+      text: travel === 0
+        ? '我已經喺公司，唔使交通精神。'
+        : `我返到公司。（路程 ${(route.totalDist / 1000).toFixed(1)} 公里，交通精神 -${travel}）`,
+      at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
+    }
+    setState((st) => ({
+      ...st,
+      player: { ...st.player, currentPos: st.player.workPos,
+        spirit: spiritOf(st.player) - travel,
+        spiritMax: spiritMax(st.player), stamina: undefined },
+      feed: [entry, ...st.feed],
+    }))
+    setCommuted(true)
+  }
+  function startWork() {
+    if (busy) return
+    const totalCost = actionCost(player, '工作')
     if (spiritOf(player) < totalCost) {
-      setActionError(`精神唔夠開工（需要 ${totalCost}，包運輸 ${travel}，你得返 ${spiritOf(player)}）。瞓一覺聽日會恢復。`)
+      setActionError(`精神唔夠開工（需要 ${totalCost}，你得返 ${spiritOf(player)}）。瞓一覺聽日會恢復。`)
       return
     }
     setActionError('')
@@ -792,8 +889,7 @@ export default function App() {
       { cues: '今晚真係鹹魚，臭到阿烈都皺眉。', truth: 'fish', who: '真鹹魚' },
     ]
     const cargo = cargos[Math.floor(Math.random() * cargos.length)]
-    setWorkState({ weather, density, hint: null, result: null, stranger, cargo,
-      travelCost: travel, travelDist, totalCost })
+    setWorkState({ weather, density, hint: null, result: null, stranger, cargo, totalCost })
   }
   function workHint() {
     if (['shiu', 'lau', 'wut', 'cheung'].includes(player.job) && workState.stranger) {
@@ -880,7 +976,7 @@ export default function App() {
     const entry = {
       id: `w-${now.getTime()}`, author: player.name, type: '工作',
       place: player.jobLabel, contact: '',
-      text: `${text} 今日人工：$${pay}。（路程 ${((workState.travelDist || 0) / 1000).toFixed(1)} 公里，運輸精神 -${workState.travelCost || 0}，合共 -${workState.totalCost ?? actionCost(player, '工作')}）`,
+      text: `${text} 今日人工：$${pay}。（工作精神 -${workState.totalCost ?? actionCost(player, '工作')}）`,
       at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
     }
     setState((st) => ({
@@ -903,6 +999,7 @@ export default function App() {
         <button type="button" className="ghost reset-day" title="開發測試用：重置今日"
           onClick={() => {
             setWorkState(null)
+            setCommuted(false)
             setState((st) => {
               const yesterday = new Date(today)
               yesterday.setDate(yesterday.getDate() - 1)
@@ -955,9 +1052,9 @@ export default function App() {
             </div>
             <p className="fineprint">
               {actionType === '搬屋'
-                ? '搬屋需要 5 次運輸嘅精神，按路程長度計'
+                ? '搬屋需要 5 次交通嘅精神，按路程長度計'
                 : ['工作', '社交', '探索'].includes(actionType)
-                  ? `${actionType}需要 ${actionCost(player, actionType)} 精神，運輸另計（按路程長度）`
+                  ? `${actionType}需要 ${actionCost(player, actionType)} 精神，交通另計（按路程長度）`
                   : `${actionType}需要 ${actionCost(player, actionType)} 精神`}
               {['交易', '對話'].includes(actionType)
                 && ` · 今日交易＋對話已用 ${player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/5 次`}
@@ -974,7 +1071,8 @@ export default function App() {
                 {jobChoice === 'saltfarm' ? (
                   <>
                     <p className="fineprint">工作地點：駱駝漆大廈第二座（鹽倉）</p>
-                    <PinMap value="官堂（駱駝漆大廈第二座）" onChange={() => {}} homePos={player.homePos} workPos={{ lat: 22.312, lng: 114.226 }} currentPos={player.currentPos} readOnly labelOnTop />
+                    <PinMap value="官堂（駱駝漆大廈第二座）" onChange={() => {}} homePos={player.homePos} workPos={{ lat: 22.312, lng: 114.226 }} currentPos={player.currentPos} readOnly labelOnTop route={shownRoute} routeColor="#2563eb" />
+                    {routeLine('屋企去公司：')}
                   </>
                 ) : (
                   <>
@@ -984,7 +1082,8 @@ export default function App() {
                         onChange={(e) => setJobOther(e.target.value)} />
                     </label>
                     <p className="fineprint">喺邊度做？撳地圖揀地點。</p>
-                    <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} markerEmoji="🏢" labelOnTop />
+                    <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} markerEmoji="🏢" labelOnTop route={shownRoute} routeColor="#2563eb" />
+                    {routeLine('屋企去公司：')}
                   </>
                 )}
                 {player.quitCooldownUntil
@@ -994,9 +1093,10 @@ export default function App() {
                 <button type="submit" className="primary" disabled={busy}>{busy ? '計緊路程…' : '提交搵工'}</button>
               </>
             )}
-            {['社交', '探索', '搬屋'].includes(actionType) && (
-              <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} key={actionType} markerEmoji={actionType === '社交' ? '🎉' : actionType === '探索' ? '🔍' : '📦'} />
-            )}
+            {['社交', '探索', '搬屋'].includes(actionType) && (<>
+              <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} key={actionType} markerEmoji={actionType === '社交' ? '🎉' : actionType === '探索' ? '🔍' : '📦'} route={shownRoute} routeColor={actionType === '社交' ? '#dc2626' : '#16a34a'} />
+              {['社交', '探索'].includes(actionType) && routeLine('')}
+            </>)}
             {(actionType === '交易' || actionType === '對話') && (
               <label>
                 揀一位主要聯絡人
@@ -1015,6 +1115,7 @@ export default function App() {
                     onClick={() => {
                       if (!window.confirm('你確定要辭工？辭工之後，未來兩日唔可以搵新工。')) return
                       setWorkState(null)
+                      setCommuted(false)
                       setActionType('搵工')
                       setState((st) => ({
                         ...st,
@@ -1029,8 +1130,15 @@ export default function App() {
                     }}>辭工</button>
                   <span className="fineprint">警告：辭工之後，未來兩日唔可以搵新工。</span>
                 </div>
+                <PinMap value={player.jobLabel} onChange={() => {}} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} readOnly hideLabel route={shownRoute} routeColor="#2563eb" />
+                {routeLine('去公司：')}
                 {player.lastWorkDate === formatDate(today) && !workState?.result ? (
                   <p>今日已經做完工，人工已出。聽日再嚟。</p>
+                ) : !(commuted && player.currentPos && player.workPos && Math.abs(player.currentPos.lat - player.workPos.lat) < 0.0005 && Math.abs(player.currentPos.lng - player.workPos.lng) < 0.0005) && !workState ? (
+                  <>
+                    <p>先返公司，先可以開工。</p>
+                    <button type="button" className="primary" onClick={goToWork} disabled={busy}>{busy ? '計緊路程…' : '返公司'}</button>
+                  </>
                 ) : !workState ? (
                   <>
                     <p>{player.job === 'saltfarm'
@@ -1041,7 +1149,7 @@ export default function App() {
                           ? '今日嘅工作：睇人。門口會有人嚟，係客、係線、定係探子，你話事。'
                           : `今日喺${player.jobLabel}開工。點做，由你決定。`}
                       基本日薪 ${ { saltfarm: 30, shiu: 80, lau: 70, wut: 60, cheung: 70, melexia: 100, other: 40 }[player.job] || 40 }。</p>
-                    <button type="button" className="primary" onClick={startWork} disabled={busy}>{busy ? '計緊路程…' : '開工'}</button>
+                    <button type="button" className="primary" onClick={startWork}>開工</button>
                   </>
                 ) : workState.result ? (
                   <p>{workState.result.text}<br />
