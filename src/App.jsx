@@ -82,8 +82,7 @@ function randomBirthdate() {
   return `${year}-${mm}-${dd}`
 }
 function formatDate(d) {
-  const weekdays = ['日', '一', '二', '三', '四', '五', '六']
-  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（星期${weekdays[d.getDay()]}）`
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
 }
 function modifier(score) { return Math.floor((score - 10) / 2) }
 function fmtMod(m) { return m >= 0 ? `+${m}` : `${m}` }
@@ -593,8 +592,8 @@ export default function App() {
                 </div>
                 {form.birthdate && (
                   <p className="fineprint">
-                    Today, you are {ageOn(form.birthdate, new Date())} years old,
-                    in {formatDate(today)}, you are {ageOn(form.birthdate, today)} years old.
+                    今日你 {ageOn(form.birthdate, new Date())} 歲，
+                    喺{formatDate(today)}，你 {ageOn(form.birthdate, today)} 歲。
                   </p>
                 )}
               </div>
@@ -1024,7 +1023,7 @@ export default function App() {
             <div><dt>邊個帶你入鹽田</dt><dd>{player.referredBy || '（未填）'}</dd></div>
             <div><dt>點解當初會入鹽田</dt><dd>{player.whyJoined || '（未填）'}</dd></div>
             <div><dt>幾時入鹽田</dt><dd>{player.joinedWhen || '（未填）'}</dd></div>
-            <div><dt>出生日期</dt><dd>{player.birthdate || '（未填）'}{player.birthdate ? `（Today, you are ${ageOn(player.birthdate, new Date())} years old, in ${formatDate(today)}, you are ${ageOn(player.birthdate, today)} years old.）` : ''}</dd></div>
+            <div><dt>出生日期</dt><dd>{player.birthdate || '（未填）'}{player.birthdate ? `（今日你 ${ageOn(player.birthdate, new Date())} 歲，喺${formatDate(today)}，你 ${ageOn(player.birthdate, today)} 歲。）` : ''}</dd></div>
             <div><dt>{player.registeredAt || ''} 住邊度</dt><dd>🏠 {player.home || '（未填）'}{player.homePos ? `（${player.homePos.lat.toFixed(5)}, ${player.homePos.lng.toFixed(5)}）` : ''}</dd></div>
             <div><dt>興趣喜好／生活技能</dt><dd>{player.skills || '（未填）'}</dd></div>
           </dl>
