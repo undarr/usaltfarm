@@ -173,7 +173,7 @@ function emojiMarker(map, pos, emoji, label) {
     icon: window.L.divIcon({ className: 'home-marker', html: emoji, iconSize: [24, 24], iconAnchor: [12, 12] }),
   }).addTo(map).bindTooltip(label)
 }
-function PinMap({ value, onChange, homePos, workPos, currentPos }) {
+function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, readOnly, labelOnTop }) {
   const ref = React.useRef(null)
   const mapRef = React.useRef(null)
   const markerRef = React.useRef(null)
@@ -189,7 +189,7 @@ function PinMap({ value, onChange, homePos, workPos, currentPos }) {
       emojiMarker(map, homePos, '🏠', '你屋企')
       emojiMarker(map, workPos, '🏢', '工作地點')
       emojiMarker(map, currentPos, '🙂', '你而家喺度')
-      map.on('click', async (e) => {
+      if (!readOnly) map.on('click', async (e) => {
         setMsg('搵緊最近嘅路…')
         try {
           const snapped = await snapToRoad(e.latlng.lat, e.latlng.lng)
@@ -199,7 +199,9 @@ function PinMap({ value, onChange, homePos, workPos, currentPos }) {
           }
           const [lat, lng] = snapped.pt
           if (markerRef.current) markerRef.current.remove()
-          markerRef.current = window.L.marker([lat, lng]).addTo(map)
+          markerRef.current = markerEmoji
+            ? emojiMarker(map, { lat, lng }, markerEmoji, '已選地點')
+            : window.L.marker([lat, lng]).addTo(map)
           let best = null, bestD = 1e9
           PLACES.forEach((pl) => {
             const d = (pl.lat - lat) ** 2 + (pl.lng - lng) ** 2
@@ -228,8 +230,9 @@ function PinMap({ value, onChange, homePos, workPos, currentPos }) {
   }, [])
   return (
     <div className="pinmap">
+      {labelOnTop && <p className="fineprint">{msg || (value ? `已選地點：${value}` : '撳地圖上面嘅地點嚟揀')}</p>}
       <div ref={ref} className="real-map" />
-      <p className="fineprint">{msg || (value ? `已選地點：${value}` : '撳地圖上面嘅地點嚟揀')}</p>
+      {!labelOnTop && <p className="fineprint">{msg || (value ? `已選地點：${value}` : '撳地圖上面嘅地點嚟揀')}</p>}
     </div>
   )
 }
@@ -286,7 +289,7 @@ function HomeMap({ homePos, onPick }) {
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
       }).addTo(map)
-      map.on('click', async (e) => {
+      if (!readOnly) map.on('click', async (e) => {
         setMsg('搵緊最近嘅路…')
         try {
           const snapped = await snapToRoad(e.latlng.lat, e.latlng.lng)
@@ -771,13 +774,8 @@ export default function App() {
                   onClick={() => setActionType(t)}>{t}</button>
               ))}
             </div>
-            {actionType === '搵工' && player.quitCooldownUntil
-              && Date.now() < player.quitCooldownUntil && (
-              <p className="error">你啱啱辭工，未來兩日唔可以搵新工。等冷靜期過咗先再嚟。</p>
-            )}
             {actionType === '搵工' && (
               <>
-                <button type="submit" className="primary">提交搵工</button>
                 <label>
                   揀一份工
                   <select value={jobChoice} onChange={(e) => setJobChoice(e.target.value)}>
@@ -788,7 +786,7 @@ export default function App() {
                 {jobChoice === 'saltfarm' ? (
                   <>
                     <p className="fineprint">工作地點：駱駝漆大廈第二座（鹽倉）</p>
-                    <PinMap value="官堂（駱駝漆大廈第二座）" onChange={() => {}} homePos={player.homePos} workPos={{ lat: 22.312, lng: 114.226 }} currentPos={player.currentPos} />
+                    <PinMap value="官堂（駱駝漆大廈第二座）" onChange={() => {}} homePos={player.homePos} workPos={{ lat: 22.312, lng: 114.226 }} currentPos={player.currentPos} readOnly labelOnTop />
                   </>
                 ) : (
                   <>
@@ -798,13 +796,18 @@ export default function App() {
                         onChange={(e) => setJobOther(e.target.value)} />
                     </label>
                     <p className="fineprint">喺邊度做？撳地圖揀地點。</p>
-                    <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} />
+                    <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} markerEmoji="🏢" labelOnTop />
                   </>
                 )}
+                {player.quitCooldownUntil
+                  && Date.now() < player.quitCooldownUntil && (
+                  <p className="error">你啱啱辭工，未來兩日唔可以搵新工。等冷靜期過咗先再嚟。</p>
+                )}
+                <button type="submit" className="primary">提交搵工</button>
               </>
             )}
             {['社交', '探索', '搬屋'].includes(actionType) && (
-              <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} />
+              <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} markerEmoji={actionType === '社交' ? '🎉' : actionType === '探索' ? '🔍' : undefined} />
             )}
             {(actionType === '交易' || actionType === '對話') && (
               <label>
