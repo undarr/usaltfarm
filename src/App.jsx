@@ -63,6 +63,24 @@ function inGameDate(now = new Date()) {
   d.setFullYear(d.getFullYear() - 5)
   return d
 }
+function ageOn(birthdate, on) {
+  if (!birthdate) return null
+  const b = new Date(`${birthdate}T00:00:00`)
+  if (Number.isNaN(b.getTime())) return null
+  let age = on.getFullYear() - b.getFullYear()
+  if (on.getMonth() < b.getMonth()
+    || (on.getMonth() === b.getMonth() && on.getDate() < b.getDate())) age -= 1
+  return age
+}
+function randomBirthdate() {
+  const year = 1996 + Math.floor(Math.random() * 7)
+  const start = new Date(year, 0, 1).getTime()
+  const end = new Date(year, 11, 31).getTime()
+  const d = new Date(start + Math.random() * (end - start))
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${year}-${mm}-${dd}`
+}
 function formatDate(d) {
   const weekdays = ['日', '一', '二', '三', '四', '五', '六']
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日（星期${weekdays[d.getDay()]}）`
@@ -351,7 +369,7 @@ export default function App() {
   const [loginError, setLoginError] = useState('')
   const [form, setForm] = useState({
     name: '', pin: '', realName: '', gender: '男', referredBy: '',
-    whyJoined: '', joinedWhen: '', age: '', home: '', skills: '',
+    whyJoined: '', joinedWhen: '', birthdate: '', home: '', skills: '',
     goal: '', lifeEvents: '', offLimits: '',
   })
   const [homePos, setHomePos] = useState(null)
@@ -398,7 +416,7 @@ export default function App() {
         name: form.name.trim(), pin: form.pin.trim(),
         realName: form.realName.trim(), gender: form.gender,
         referredBy: form.referredBy.trim(), whyJoined: form.whyJoined.trim(),
-        joinedWhen: form.joinedWhen.trim(), age: form.age.trim(),
+        joinedWhen: form.joinedWhen.trim(), birthdate: form.birthdate,
         home: homePos.label, homePos: { lat: homePos.lat, lng: homePos.lng }, skills: form.skills.trim(),
         goal: form.goal.trim(), lifeEvents: form.lifeEvents.trim(),
         offLimits: form.offLimits.trim(),
@@ -563,11 +581,23 @@ export default function App() {
                 <input value={form.joinedWhen} placeholder="例如：07/2026"
                   onChange={(e) => setForm({ ...form, joinedWhen: e.target.value })} />
               </label>
-              <label>
-                你喺{formatDate(today)}幾多歲？
-                <input value={form.age} placeholder="例如：18（我今年 2026 年 23 歲），寫一個我會信嘅就得㗎喇"
-                  onChange={(e) => setForm({ ...form, age: e.target.value })} />
-              </label>
+              <div className="form-field">
+                <span>你嘅出生日期</span>
+                <div className="check-row">
+                  <input type="date" value={form.birthdate}
+                    onChange={(e) => setForm({ ...form, birthdate: e.target.value })} />
+                  <button type="button" className="ghost"
+                    onClick={() => setForm({ ...form, birthdate: randomBirthdate() })}>
+                    隨機生成
+                  </button>
+                </div>
+                {form.birthdate && (
+                  <p className="fineprint">
+                    Today, you are {ageOn(form.birthdate, new Date())} years old,
+                    in {formatDate(today)}, you are {ageOn(form.birthdate, today)} years old.
+                  </p>
+                )}
+              </div>
               <div className="form-field">
                 <span>你喺{formatDate(today)}住邊度？撳地圖揀你屋企</span>
                 <HomeMap homePos={homePos} onPick={setHomePos} />
@@ -994,7 +1024,7 @@ export default function App() {
             <div><dt>邊個帶你入鹽田</dt><dd>{player.referredBy || '（未填）'}</dd></div>
             <div><dt>點解當初會入鹽田</dt><dd>{player.whyJoined || '（未填）'}</dd></div>
             <div><dt>幾時入鹽田</dt><dd>{player.joinedWhen || '（未填）'}</dd></div>
-            <div><dt>{player.registeredAt || ''} 年齡</dt><dd>{player.age || '（未填）'}</dd></div>
+            <div><dt>出生日期</dt><dd>{player.birthdate || '（未填）'}{player.birthdate ? `（Today, you are ${ageOn(player.birthdate, new Date())} years old, in ${formatDate(today)}, you are ${ageOn(player.birthdate, today)} years old.）` : ''}</dd></div>
             <div><dt>{player.registeredAt || ''} 住邊度</dt><dd>🏠 {player.home || '（未填）'}{player.homePos ? `（${player.homePos.lat.toFixed(5)}, ${player.homePos.lng.toFixed(5)}）` : ''}</dd></div>
             <div><dt>興趣喜好／生活技能</dt><dd>{player.skills || '（未填）'}</dd></div>
           </dl>
