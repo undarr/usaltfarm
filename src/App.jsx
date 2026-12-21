@@ -248,9 +248,9 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
     routeLayerRef.current = group
   }
   React.useEffect(() => {
-    if (!route || !route.flatPolyline) return
+    if (animate) return
     if (mapRef.current && window.L) drawRoute(mapRef.current)
-  }, [route, routeColor])
+  }, [route, routeColor, animate])
   React.useEffect(() => {
     const map = mapRef.current
     if (!map || !window.L) return
@@ -273,6 +273,9 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
       markerRef.current.setZIndexOffset(500)
       const el = markerRef.current.getElement()
       if (el) el.style.display = ''
+    } else if (markerRef.current) {
+      markerRef.current.remove()
+      markerRef.current = null
     }
   }, [homePos, workPos, currentPos, selectedPos, markerEmoji, animate])
   const animDoneRef = React.useRef(null)
@@ -315,9 +318,20 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
         const lat = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f
         const lng = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f
         marker.setLatLng([lat, lng])
+        if (routeLayerRef.current) {
+          const remaining = [[lat, lng], ...pts.slice(i)]
+          routeLayerRef.current.clearLayers()
+          if (remaining.length > 1) {
+            window.L.polyline(remaining, {
+              color: routeRef.current.routeColor || '#2563eb', weight: 4, opacity: 0.9,
+            }).addTo(routeLayerRef.current)
+          }
+        }
         if (t >= 1) {
           clearInterval(timer)
           marker.remove()
+          if (routeLayerRef.current) { routeLayerRef.current.remove(); routeLayerRef.current = null }
+          if (markerRef.current) { markerRef.current.remove(); markerRef.current = null }
           if (animDoneRef.current) animDoneRef.current()
         }
       }, 1000 / 60)
@@ -541,6 +555,8 @@ export default function App() {
   }
   function travelDone() {
     setTravelAnim(null)
+    setFrozenRoute(null)
+    setPlacePos(null)
     if (travelResolveRef.current) {
       const resolve = travelResolveRef.current
       travelResolveRef.current = null
