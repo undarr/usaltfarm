@@ -347,7 +347,7 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
     let cancelled = false
     function init() {
       if (cancelled || !ref.current || mapRef.current || !window.L) return
-      const map = window.L.map(ref.current).setView([22.32, 114.17], 11)
+      const map = window.L.map(ref.current, { minZoom: 9, maxBounds: [[22.13, 113.82], [22.58, 114.46]], maxBoundsViscosity: 1.0 }).setView([22.32, 114.17], 11)
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
       }).addTo(map)
@@ -414,7 +414,7 @@ function MeMap({ homePos, workPos, currentPos }) {
     let cancelled = false
     function init() {
       if (cancelled || !ref.current || mapRef.current || !window.L) return
-      const map = window.L.map(ref.current).setView([22.32, 114.17], 11)
+      const map = window.L.map(ref.current, { minZoom: 9, maxBounds: [[22.13, 113.82], [22.58, 114.46]], maxBoundsViscosity: 1.0 }).setView([22.32, 114.17], 11)
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
       }).addTo(map)
@@ -456,7 +456,7 @@ function HomeMap({ homePos, onPick }) {
     let cancelled = false
     function init() {
       if (cancelled || !ref.current || mapRef.current || !window.L) return
-      const map = window.L.map(ref.current).setView([22.32, 114.17], 11)
+      const map = window.L.map(ref.current, { minZoom: 9, maxBounds: [[22.13, 113.82], [22.58, 114.46]], maxBoundsViscosity: 1.0 }).setView([22.32, 114.17], 11)
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
       }).addTo(map)
