@@ -822,6 +822,14 @@ export default function App() {
     : frozenRoute && frozenRoute.actionType === actionType
       && ['社交', '探索', '工作'].includes(actionType) ? frozenRoute.route
     : routeInfo && routeInfo.key === routeKey ? routeInfo : null
+  const previewCost = !player ? 0
+    : actionType === '搬屋'
+      ? (shownRoute && !shownRoute.loading && !shownRoute.error ? 5 * shownRoute.travel : 0)
+      : ACTION_COSTS[actionType]
+        ? actionCost(player, actionType)
+          + (['社交', '探索', '工作'].includes(actionType)
+            && shownRoute && !shownRoute.loading && !shownRoute.error ? shownRoute.travel : 0)
+        : 0
   function routeLine(prefix) {
     if (!routeTo) return <p className="fineprint">撳地圖揀地點之後，會顯示路程同交通精神。</p>
     if (!shownRoute || shownRoute.loading) return <p className="fineprint">計緊路程…</p>
@@ -1313,19 +1321,8 @@ export default function App() {
 
       {tab === 'feed' && (
         <section>
-          <div className="card stamina-card">
-            <div className="check-row">
-              <strong>⚡ 精神 {spiritOf(player)}/{spiritMax(player)}</strong>
-              <span className="fineprint">每日自動瞓覺，恢復 {70 + modifier(player.stats.CON) * 5} 精神</span>
-            </div>
-            <div className="stamina-bar">
-              <div className="stamina-fill" style={{
-                width: `${Math.max(0, Math.min(100, spiritOf(player) / spiritMax(player) * 100))}%`,
-              }} />
-            </div>
-            {actionError && <p className="error">{actionError}</p>}
-          </div>
           <form className="card form" onSubmit={submitAction}>
+            <h2>行動</h2>
             <div className="tabs">
               {actionTypes.map((t) => (
                 <button key={t} type="button"
@@ -1333,6 +1330,19 @@ export default function App() {
                   onClick={() => { endTravelNow(); setActionType(t); setPlace(''); setPlacePos(null); setFrozenRoute(null) }}>{t}</button>
               ))}
             </div>
+            <div className="check-row">
+              <strong>⚡ 精神 {spiritOf(player)}/{spiritMax(player)}</strong>
+              <span className="fineprint">每晚自動2am瞓覺，恢復 75 精神，返屋企翌日5:30起身。瞓覺期間不能進行任何活動。</span>
+            </div>
+            <div className="stamina-bar">
+              <div className="stamina-fill" style={{
+                width: `${Math.max(0, Math.min(100, (spiritOf(player) - Math.min(previewCost, spiritOf(player))) / spiritMax(player) * 100))}%`,
+              }} />
+              <div className="stamina-preview" style={{
+                width: `${Math.max(0, Math.min(100, Math.min(previewCost, spiritOf(player)) / spiritMax(player) * 100))}%`,
+              }} />
+            </div>
+            {actionError && <p className="error">{actionError}</p>}
             <p className="fineprint">
               {actionType === '搬屋'
                 ? '搬屋需要 5 次交通嘅精神，按路程長度計'
