@@ -661,6 +661,7 @@ export default function App() {
   const [workState, setWorkState] = useState(null)
   const [routeInfo, setRouteInfo] = useState(null)
   const [commuted, setCommuted] = useState(false)
+  const [showQuitModal, setShowQuitModal] = useState(false)
   const [travelAnim, setTravelAnim] = useState(null)
   const [frozenRoute, setFrozenRoute] = useState(null)
   const travelResolveRef = React.useRef(null)
@@ -1447,26 +1448,33 @@ export default function App() {
             )}
             {actionType === '工作' && (
               <div className="work-game">
-                <div className="check-row">
-                  <button type="button" className="ghost"
-                    onClick={() => {
-                      if (!window.confirm('你確定要辭工？辭工之後，未來兩日唔可以搵新工。')) return
-                      setWorkState(null)
-                      setCommuted(false)
-                      setActionType('搵工')
-                      setState((st) => ({
-                        ...st,
-                        player: { ...st.player, job: null, jobLabel: '',
-                          workPos: null, quitCooldownUntil: Date.now() + 2 * 24 * 3600 * 1000 },
-                        feed: [{
-                          id: `q-${Date.now()}`, author: player.name, type: '辭工',
-                          place: '', contact: '', text: '我辭咗工。未來兩日，唔可以搵新工。',
-                          at: formatDate(today), dice: null,
-                        }, ...st.feed],
-                      }))
-                    }}>辭工</button>
-                  <span className="fineprint">警告：辭工之後，未來兩日唔可以搵新工。</span>
-                </div>
+                {showQuitModal && (
+                  <div className="modal-backdrop" onClick={() => setShowQuitModal(false)}>
+                    <div className="modal" onClick={(e) => e.stopPropagation()}>
+                      <h3>辭工</h3>
+                      <p>你確定要辭工？警告：辭工之後，未來兩日唔可以搵新工。</p>
+                      <div className="check-row">
+                        <button type="button" className="primary" onClick={() => {
+                          setShowQuitModal(false)
+                          setWorkState(null)
+                          setCommuted(false)
+                          setActionType('搵工')
+                          setState((st) => ({
+                            ...st,
+                            player: { ...st.player, job: null, jobLabel: '',
+                              workPos: null, quitCooldownUntil: Date.now() + 2 * 24 * 3600 * 1000 },
+                            feed: [{
+                              id: `q-${Date.now()}`, author: player.name, type: '辭工',
+                              place: '', contact: '', text: '我辭咗工。未來兩日，唔可以搵新工。',
+                              at: formatDate(today), dice: null,
+                            }, ...st.feed],
+                          }))
+                        }}>確認辭工</button>
+                        <button type="button" className="ghost" onClick={() => setShowQuitModal(false)}>取消</button>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <PinMap value={player.jobLabel} onChange={() => {}} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} readOnly hideLabel route={shownRoute} routeColor="#2563eb" animate={travelAnim} onAnimationDone={travelDone} />
                 {routeLine('去公司：')}
                 {player.lastWorkDate === formatDate(today) && !workState?.result ? (
@@ -1486,7 +1494,10 @@ export default function App() {
                           ? '今日嘅工作：睇人。門口會有人嚟，係客、係線、定係探子，你話事。'
                           : `今日喺${player.jobLabel}開工。點做，由你決定。`}
                       基本日薪 ${ { saltfarm: 30, shiu: 80, lau: 70, wut: 60, cheung: 70, melexia: 100, other: 40 }[player.job] || 40 }。</p>
-                    <button type="button" className="primary" onClick={startWork} disabled={spiritShort}>開工</button>
+                    <div className="check-row">
+                      <button type="button" className="primary" onClick={startWork} disabled={spiritShort}>開工</button>
+                      <button type="button" className="ghost" onClick={() => setShowQuitModal(true)}>辭工</button>
+                    </div>
                   </>
                 ) : workState.result ? (
                   <p>{workState.result.text}<br />
