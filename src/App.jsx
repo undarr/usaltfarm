@@ -642,6 +642,7 @@ export default function App() {
   const [noteTitle, setNoteTitle] = useState('')
   const [noteBody, setNoteBody] = useState('')
   const [openNote, setOpenNote] = useState(null)
+  const [writingNote, setWritingNote] = useState(false)
   const [notesTab, setNotesTab] = useState('mine')
   const [editingNoteId, setEditingNoteId] = useState(null)
   const [editNoteTitle, setEditNoteTitle] = useState('')
@@ -1708,7 +1709,7 @@ export default function App() {
           <h2>筆記</h2>
           <div className="tabs">
             {[['mine', '我嘅筆記'], ['game', '遊戲筆記'],
-              ['map', '地圖'], ['write', '寫筆記']].map(([id, label]) => (
+              ['map', '地圖']].map(([id, label]) => (
               <button key={id} type="button"
                 className={notesTab === id ? 'tab active' : 'tab'}
                 onClick={() => setNotesTab(id)}>{label}</button>
@@ -1717,6 +1718,49 @@ export default function App() {
 
           {notesTab === 'mine' && (
             <div className="note-list">
+              <div className="note-item">
+                {writingNote ? (
+                  <div className="note-edit">
+                    <label>
+                      筆記標題
+                      <input value={noteTitle} placeholder="例如：阿烈嘅人喺西貢出現"
+                        onChange={(e) => setNoteTitle(e.target.value)} />
+                    </label>
+                    <label>
+                      筆記內容
+                      <textarea rows={6} className="notes" value={noteBody}
+                        placeholder="寫低你查到嘅嘢、懷疑嘅人、記住嘅地點…只有你睇到。"
+                        onChange={(e) => setNoteBody(e.target.value)} />
+                    </label>
+                    <div className="note-actions">
+                      <button type="button" className="primary"
+                        disabled={!noteTitle.trim() || !noteBody.trim()}
+                        onClick={() => {
+                          const note = { id: `note-${Date.now()}`,
+                            title: noteTitle.trim(), body: noteBody.trim(),
+                            date: formatDate(today) }
+                          setState((st) => ({ ...st, player: { ...st.player,
+                            myNotes: [...(Array.isArray(st.player.myNotes)
+                              ? st.player.myNotes : []), note] } }))
+                          setNoteTitle(''); setNoteBody('')
+                          setWritingNote(false)
+                          setOpenNote(note.id)
+                        }}>儲存筆記</button>
+                      <button type="button" className="ghost"
+                        onClick={() => setWritingNote(false)}>取消</button>
+                    </div>
+                  </div>
+                ) : (
+                  <button type="button" className="chat-select"
+                    onClick={() => {
+                      setWritingNote(true)
+                      setOpenNote(null)
+                      setEditingNoteId(null)
+                    }}>
+                    <strong>寫筆記</strong>
+                  </button>
+                )}
+              </div>
               {(Array.isArray(player.myNotes) ? player.myNotes : []).map((n) => (
                 <div key={n.id} className="note-item">
                   <button type="button" className="chat-select"
@@ -1726,6 +1770,7 @@ export default function App() {
                         if (editingNoteId === n.id) setEditingNoteId(null)
                       } else {
                         setOpenNote(n.id)
+                        setWritingNote(false)
                         if (editingNoteId !== n.id) setEditingNoteId(null)
                       }
                     }}>
@@ -1920,34 +1965,6 @@ export default function App() {
             </div>
           )}
 
-          {notesTab === 'write' && (
-            <div className="note-edit">
-              <label>
-                筆記標題
-                <input value={noteTitle} placeholder="例如：阿烈嘅人喺西貢出現"
-                  onChange={(e) => setNoteTitle(e.target.value)} />
-              </label>
-              <label>
-                筆記內容
-                <textarea rows={6} className="notes" value={noteBody}
-                  placeholder="寫低你查到嘅嘢、懷疑嘅人、記住嘅地點…只有你睇到。"
-                  onChange={(e) => setNoteBody(e.target.value)} />
-              </label>
-              <button type="button" className="primary"
-                disabled={!noteTitle.trim() || !noteBody.trim()}
-                onClick={() => {
-                  const note = { id: `note-${Date.now()}`,
-                    title: noteTitle.trim(), body: noteBody.trim(),
-                    date: formatDate(today) }
-                  setState((st) => ({ ...st, player: { ...st.player,
-                    myNotes: [...(Array.isArray(st.player.myNotes)
-                      ? st.player.myNotes : []), note] } }))
-                  setNoteTitle(''); setNoteBody('')
-                  setOpenNote(note.id)
-                  setNotesTab('mine')
-                }}>儲存筆記</button>
-            </div>
-          )}
         </section>
       )}
     </div>
