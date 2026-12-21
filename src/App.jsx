@@ -167,10 +167,17 @@ function WeatherVisual({ weather, density, tested, showEgg }) {
     </svg>
   )
 }
-function PinMap({ value, onChange, homePos }) {
+function emojiMarker(map, pos, emoji, label) {
+  if (!pos) return null
+  return window.L.marker([pos.lat, pos.lng], {
+    icon: window.L.divIcon({ className: 'home-marker', html: emoji, iconSize: [24, 24], iconAnchor: [12, 12] }),
+  }).addTo(map).bindTooltip(label)
+}
+function PinMap({ value, onChange, homePos, workPos, currentPos }) {
   const ref = React.useRef(null)
   const mapRef = React.useRef(null)
   const markerRef = React.useRef(null)
+  const [msg, setMsg] = React.useState('')
   React.useEffect(() => {
     let cancelled = false
     function init() {
@@ -179,25 +186,30 @@ function PinMap({ value, onChange, homePos }) {
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
       }).addTo(map)
-      if (homePos) {
-        window.L.marker([homePos.lat, homePos.lng], {
-          icon: window.L.divIcon({ className: 'home-marker', html: '🏠', iconSize: [24, 24], iconAnchor: [12, 12] }),
-        }).addTo(map).bindTooltip('你屋企')
-      }
-      map.on('click', (e) => {
-        let best = null, bestD = 1e9
-        if (homePos) {
-        window.L.marker([homePos.lat, homePos.lng], {
-          icon: window.L.divIcon({ className: 'home-marker', html: '🏠', iconSize: [24, 24], iconAnchor: [12, 12] }),
-        }).addTo(map).bindTooltip('你屋企')
-      }
-      PLACES.forEach((pl) => {
-          const d = (pl.lat - e.latlng.lat) ** 2 + (pl.lng - e.latlng.lng) ** 2
-          if (d < bestD) { bestD = d; best = pl }
-        })
-        if (markerRef.current) markerRef.current.remove()
-        markerRef.current = window.L.marker(e.latlng).addTo(map)
-        onChange(best ? `${best.name}（${e.latlng.lat.toFixed(4)}, ${e.latlng.lng.toFixed(4)}）` : '')
+      emojiMarker(map, homePos, '🏠', '你屋企')
+      emojiMarker(map, workPos, '🏢', '工作地點')
+      emojiMarker(map, currentPos, '🙂', '你而家喺度')
+      map.on('click', async (e) => {
+        setMsg('搵緊最近嘅路…')
+        try {
+          const snapped = await snapToRoad(e.latlng.lat, e.latlng.lng)
+          if (!snapped || snapped.dist >= 500) {
+            setMsg(`呢度離最近嘅路有 ${snapped ? Math.round(snapped.dist) : '好遠'} 米，超過 500 米，唔揀得。撳近啲條路嘅位置啦。`)
+            return
+          }
+          const [lat, lng] = snapped.pt
+          if (markerRef.current) markerRef.current.remove()
+          markerRef.current = window.L.marker([lat, lng]).addTo(map)
+          let best = null, bestD = 1e9
+          PLACES.forEach((pl) => {
+            const d = (pl.lat - lat) ** 2 + (pl.lng - lng) ** 2
+            if (d < bestD) { bestD = d; best = pl }
+          })
+          setMsg('')
+          onChange(best ? `${best.name}（${lat.toFixed(4)}, ${lng.toFixed(4)}）` : '', { lat, lng })
+        } catch {
+          setMsg('地圖資料載入唔到，請再試一次。')
+        }
       })
       mapRef.current = map
     }
@@ -217,11 +229,50 @@ function PinMap({ value, onChange, homePos }) {
   return (
     <div className="pinmap">
       <div ref={ref} className="real-map" />
-      <p className="fineprint">{value ? `已選地點：${value}` : '撳地圖上面嘅地點嚟揀'}</p>
+      <p className="fineprint">{msg || (value ? `已選地點：${value}` : '撳地圖上面嘅地點嚟揀')}</p>
     </div>
   )
 }
-
+function MeMap({ homePos, workPos, currentPos }) {
+  const ref = React.useRef(null)
+  const mapRef = React.useRef(null)
+  React.useEffect(() => {
+    let cancelled = false
+    function init() {
+      if (cancelled || !ref.current || mapRef.current || !window.L) return
+      const map = window.L.map(ref.current).setView([22.32, 114.17], 11)
+      window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
+      }).addTo(map)
+      const pts = []
+      ;[[homePos, '🏠', '你屋企'], [workPos, '🏢', '工作地點'],
+        [currentPos, '🙂', '你而家喺度']].forEach(([pos, emoji, label]) => {
+        if (emojiMarker(map, pos, emoji, label)) pts.push([pos.lat, pos.lng])
+      })
+      if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40] })
+      else if (pts.length === 1) map.setView(pts[0], 13)
+      mapRef.current = map
+    }
+    if (window.L) init()
+    else {
+      const css = document.createElement('link')
+      css.rel = 'stylesheet'
+      css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
+      document.head.appendChild(css)
+      const js = document.createElement('script')
+      js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+      js.onload = init
+      document.head.appendChild(js)
+    }
+    return () => { cancelled = true }
+  }, [])
+  return (
+    <div className="pinmap">
+      <div ref={ref} className="real-map" />
+      <p className="fineprint">🏠 屋企{workPos ? ' · 🏢 工作地點' : ''} · 🙂 你而家喺度</p>
+    </div>
+  )
+}
 function HomeMap({ homePos, onPick }) {
   const ref = React.useRef(null)
   const mapRef = React.useRef(null)
@@ -288,6 +339,7 @@ export default function App() {
   const [actionType, setActionType] = useState('休息')
   const [actionText, setActionText] = useState('')
   const [place, setPlace] = useState('')
+  const [placePos, setPlacePos] = useState(null)
   const [contact, setContact] = useState('')
   const [jobChoice, setJobChoice] = useState('saltfarm')
   const [jobOther, setJobOther] = useState('')
@@ -349,7 +401,7 @@ export default function App() {
         offLimits: form.offLimits.trim(),
         goalLog: [], lifeEventsLog: [],
         goalUpdatedAt: null, lifeEventsUpdatedAt: null, offLimitsUpdatedAt: null,
-        job: null, jobLabel: '', contacts: [], registeredAt: formatDate(inGameDate()),
+        job: null, jobLabel: '', workPos: null, currentPos: { lat: homePos.lat, lng: homePos.lng }, contacts: [], registeredAt: formatDate(inGameDate()),
         stats, proficient: [],
         hp: 100, hpMax: 100, spirit: 100, spiritMax: 100, money: 20,
         inventory: ['舊棉襖', '鐵鏟', '半個饅頭'],
@@ -385,7 +437,7 @@ export default function App() {
         : /Melexia|尖沙咀/i.test(jobOther) ? 'melexia' : 'other'
       const label = jobChoice === 'saltfarm' ? '官堂鹽田'
         : `${jobOther.trim() || '其他'}${place ? `（${place}）` : ''}`
-      jobUpdate = { job: detected, jobLabel: label }
+      jobUpdate = { job: detected, jobLabel: label, workPos: jobChoice === 'saltfarm' ? { lat: 22.312, lng: 114.226 } : placePos }
       text = text || `我決定去${label}做嘢。`
     }
     const entry = {
@@ -393,9 +445,12 @@ export default function App() {
       place, contact, text,
       at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
     }
+    const posUpdate = ['社交', '探索', '搬屋'].includes(actionType) && placePos
+      ? { currentPos: placePos }
+      : actionType === '休息' && player.homePos ? { currentPos: player.homePos } : {}
     setState((s) => ({
       ...s,
-      player: { ...s.player, ...jobUpdate },
+      player: { ...s.player, ...jobUpdate, ...posUpdate },
       feed: [entry, ...s.feed],
     }))
     setActionText('')
@@ -671,6 +726,7 @@ export default function App() {
     setState((st) => ({
       ...st,
       player: { ...st.player, money: st.player.money + pay,
+        currentPos: st.player.workPos || st.player.currentPos,
         lastWorkDate: formatDate(today) },
       feed: [entry, ...st.feed],
     }))
@@ -732,7 +788,7 @@ export default function App() {
                 {jobChoice === 'saltfarm' ? (
                   <>
                     <p className="fineprint">工作地點：駱駝漆大廈第二座（鹽倉）</p>
-                    <PinMap value="官堂（駱駝漆大廈第二座）" onChange={() => {}} homePos={player.homePos} />
+                    <PinMap value="官堂（駱駝漆大廈第二座）" onChange={() => {}} homePos={player.homePos} workPos={{ lat: 22.312, lng: 114.226 }} currentPos={player.currentPos} />
                   </>
                 ) : (
                   <>
@@ -742,13 +798,13 @@ export default function App() {
                         onChange={(e) => setJobOther(e.target.value)} />
                     </label>
                     <p className="fineprint">喺邊度做？撳地圖揀地點。</p>
-                    <PinMap value={place} onChange={setPlace} homePos={player.homePos} />
+                    <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} />
                   </>
                 )}
               </>
             )}
             {['社交', '探索', '搬屋'].includes(actionType) && (
-              <PinMap value={place} onChange={setPlace} homePos={player.homePos} />
+              <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} />
             )}
             {(actionType === '交易' || actionType === '對話') && (
               <label>
@@ -885,6 +941,7 @@ export default function App() {
             <span className="pill">工作 {player.jobLabel || '未有工'}</span>
             <span className="pill">🏠 住處 {player.home || '（未填）'}{player.homePos ? `（${player.homePos.lat.toFixed(5)}, ${player.homePos.lng.toFixed(5)}）` : ''}</span>
           </div>
+          <MeMap homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos || player.homePos} />
           <h3>六圍能力</h3>
           <Radar stats={player.stats} />
           <div className="ability-list">
