@@ -651,6 +651,9 @@ export default function App() {
   const [pinTitle, setPinTitle] = useState('')
   const [pinBody, setPinBody] = useState('')
   const [openPinId, setOpenPinId] = useState(null)
+  const [editingPinId, setEditingPinId] = useState(null)
+  const [editPinTitle, setEditPinTitle] = useState('')
+  const [editPinBody, setEditPinBody] = useState('')
   const [chatSel, setChatSel] = useState(null)
   const [workState, setWorkState] = useState(null)
   const [routeInfo, setRouteInfo] = useState(null)
@@ -1717,12 +1720,20 @@ export default function App() {
               {(Array.isArray(player.myNotes) ? player.myNotes : []).map((n) => (
                 <div key={n.id} className="note-item">
                   <button type="button" className="chat-select"
-                    onClick={() => setOpenNote(openNote === n.id ? null : n.id)}>
+                    onClick={() => {
+                      if (openNote === n.id) {
+                        setOpenNote(null)
+                        if (editingNoteId === n.id) setEditingNoteId(null)
+                      } else {
+                        setOpenNote(n.id)
+                        if (editingNoteId !== n.id) setEditingNoteId(null)
+                      }
+                    }}>
                     <strong>{n.title}</strong><span>{n.date}</span>
                   </button>
                   {openNote === n.id && editingNoteId !== n.id
                     && <p className="note-body">{n.body}</p>}
-                  {editingNoteId === n.id ? (
+                  {openNote === n.id && (editingNoteId === n.id ? (
                     <div className="note-edit">
                       <label>
                         筆記標題
@@ -1758,10 +1769,14 @@ export default function App() {
                           setOpenNote(n.id)
                         }}>編輯</button>
                       <button type="button" className="ghost"
-                        onClick={() => setState((st) => ({ ...st, player: { ...st.player,
-                          myNotes: (st.player.myNotes || []).filter((m) => m.id !== n.id) } }))}>刪除</button>
+                        onClick={() => {
+                          setState((st) => ({ ...st, player: { ...st.player,
+                            myNotes: (st.player.myNotes || []).filter((m) => m.id !== n.id) } }))
+                          setOpenNote(null)
+                          setEditingNoteId(null)
+                        }}>刪除</button>
                     </div>
-                  )}
+                  ))}
                 </div>
               ))}
               {(Array.isArray(player.myNotes) ? player.myNotes : []).length === 0
@@ -1792,7 +1807,14 @@ export default function App() {
                 pins={Array.isArray(player.mapPins) ? player.mapPins : []}
                 pendingPos={pinDraftPos}
                 onMapClick={(pos) => setPinDraftPos(pos)}
-                onPinClick={(pin) => setOpenPinId(pin.id)} />
+                onPinClick={(pin) => {
+                  setOpenPinId(pin.id)
+                  if (editingPinId !== pin.id) setEditingPinId(null)
+                  setTimeout(() => {
+                    const el = document.getElementById(`pin-item-${pin.id}`)
+                    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+                  }, 0)
+                }} />
               {pinDraftPos && (
                 <div className="note-edit">
                   <p className="fineprint">
@@ -1830,18 +1852,66 @@ export default function App() {
               )}
               <div className="note-list">
                 {(Array.isArray(player.mapPins) ? player.mapPins : []).map((pin) => (
-                  <div key={pin.id} className="note-item">
+                  <div key={pin.id} id={`pin-item-${pin.id}`} className="note-item">
                     <button type="button" className="chat-select"
-                      onClick={() => setOpenPinId(openPinId === pin.id ? null : pin.id)}>
+                      onClick={() => {
+                        if (openPinId === pin.id) {
+                          setOpenPinId(null)
+                          if (editingPinId === pin.id) setEditingPinId(null)
+                        } else {
+                          setOpenPinId(pin.id)
+                          if (editingPinId !== pin.id) setEditingPinId(null)
+                        }
+                      }}>
                       <strong>📌 {pin.title}</strong>
                       <span>（{pin.lat.toFixed(4)}, {pin.lng.toFixed(4)}）</span>
                     </button>
-                    <p className="note-body">{pin.body}</p>
-                    <div className="note-actions">
-                      <button type="button" className="ghost"
-                        onClick={() => setState((st) => ({ ...st, player: { ...st.player,
-                          mapPins: (st.player.mapPins || []).filter((m) => m.id !== pin.id) } }))}>刪除</button>
-                    </div>
+                    {openPinId === pin.id && editingPinId !== pin.id
+                      && <p className="note-body">{pin.body}</p>}
+                    {openPinId === pin.id && (editingPinId === pin.id ? (
+                      <div className="note-edit">
+                        <label>
+                          圖釘標題
+                          <input value={editPinTitle}
+                            onChange={(e) => setEditPinTitle(e.target.value)} />
+                        </label>
+                        <label>
+                          圖釘內容
+                          <textarea rows={4} className="notes" value={editPinBody}
+                            onChange={(e) => setEditPinBody(e.target.value)} />
+                        </label>
+                        <div className="note-actions">
+                          <button type="button" className="primary"
+                            disabled={!editPinTitle.trim() || !editPinBody.trim()}
+                            onClick={() => {
+                              setState((st) => ({ ...st, player: { ...st.player,
+                                mapPins: (st.player.mapPins || []).map((m) => m.id === pin.id
+                                  ? { ...m, title: editPinTitle.trim(), body: editPinBody.trim() }
+                                  : m) } }))
+                              setEditingPinId(null)
+                            }}>儲存</button>
+                          <button type="button" className="ghost"
+                            onClick={() => setEditingPinId(null)}>取消</button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="note-actions">
+                        <button type="button" className="ghost"
+                          onClick={() => {
+                            setEditingPinId(pin.id)
+                            setEditPinTitle(pin.title)
+                            setEditPinBody(pin.body)
+                            setOpenPinId(pin.id)
+                          }}>編輯</button>
+                        <button type="button" className="ghost"
+                          onClick={() => {
+                            setState((st) => ({ ...st, player: { ...st.player,
+                              mapPins: (st.player.mapPins || []).filter((m) => m.id !== pin.id) } }))
+                            setOpenPinId(null)
+                            setEditingPinId(null)
+                          }}>刪除</button>
+                      </div>
+                    ))}
                   </div>
                 ))}
                 {(Array.isArray(player.mapPins) ? player.mapPins : []).length === 0
