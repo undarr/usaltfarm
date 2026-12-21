@@ -99,7 +99,6 @@ function actionCost(player, type) {
   return Math.max(1, base - Math.max(0, modifier(player.stats[ability])))
 }
 function transportCost(player, totalDist) {
-  if (totalDist < 50) return 0
   const base = Math.min(10, Math.ceil(Math.sqrt(totalDist / 1000)))
   return Math.max(1, base - Math.max(0, modifier(player.stats.DEX)))
 }
@@ -251,13 +250,13 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, re
   React.useEffect(() => {
     if (!animate || !animate.route || !animate.route.flatPolyline
       || animate.route.flatPolyline.length < 4 || !(animate.seconds > 0)) return
-    let raf = null
+    let timer = null
     let marker = null
     let cancelled = false
     function start() {
       if (cancelled) return
       const map = mapRef.current
-      if (!map || !window.L) { raf = requestAnimationFrame(start); return }
+      if (!map || !window.L) { timer = setTimeout(start, 50); return }
       const pts = []
       for (let i = 0; i < animate.route.flatPolyline.length; i += 2) {
         pts.push([animate.route.flatPolyline[i], animate.route.flatPolyline[i + 1]])
@@ -270,12 +269,15 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, re
       }
       const total = cum[cum.length - 1] || 1
       try { map.fitBounds(pts, { padding: [30, 30] }) } catch { /* ignore */ }
-      marker = emojiMarker(map, { lat: pts[0][0], lng: pts[0][1] }, '🙂', '交通中')
-      const t0 = performance.now()
+      marker = window.L.marker(pts[0], {
+        icon: window.L.divIcon({ className: 'home-marker travel-marker', html: '🙂', iconSize: [28, 28], iconAnchor: [14, 14] }),
+        zIndexOffset: 1000, interactive: false,
+      }).addTo(map)
       const duration = animate.seconds * 1000
-      function frame(now) {
+      const t0 = Date.now()
+      timer = setInterval(() => {
         if (cancelled) return
-        const t = Math.min(1, (now - t0) / duration)
+        const t = Math.min(1, (Date.now() - t0) / duration)
         const target = t * total
         let i = 1
         while (i < cum.length - 1 && cum[i] < target) i++
@@ -283,19 +285,18 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, re
         const f = Math.max(0, Math.min(1, (target - cum[i - 1]) / segLen))
         const lat = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f
         const lng = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f
-        if (marker) marker.setLatLng([lat, lng])
-        if (t < 1) raf = requestAnimationFrame(frame)
-        else {
-          if (marker) marker.remove()
+        marker.setLatLng([lat, lng])
+        if (t >= 1) {
+          clearInterval(timer)
+          marker.remove()
           if (animDoneRef.current) animDoneRef.current()
         }
-      }
-      raf = requestAnimationFrame(frame)
+      }, 1000 / 60)
     }
     start()
     return () => {
       cancelled = true
-      if (raf) cancelAnimationFrame(raf)
+      if (timer) { clearInterval(timer); clearTimeout(timer) }
       if (marker) marker.remove()
     }
   }, [animate?.key])

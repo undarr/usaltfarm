@@ -93,3 +93,4 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .home-marker { font-size: 20px; background: none; border: none; }
 .stamina-bar { height: 10px; border-radius: 5px; background: rgba(255,255,255,.12); overflow: hidden; margin-top: 8px; }
 .stamina-fill { height: 100%; background: #e8b93e; border-radius: 5px; transition: width .3s; }
+.travel-marker { font-size: 24px; background: none; border: none; }
