@@ -269,8 +269,12 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
     if (selectedPos && markerEmoji) {
       if (markerRef.current) markerRef.current.setLatLng([selectedPos.lat, selectedPos.lng])
       else markerRef.current = emojiMarker(map, selectedPos, markerEmoji, '已選地點')
+      markerRef.current.setZIndexOffset(1200)
       const el = markerRef.current.getElement()
       if (el) el.style.display = ''
+    } else if (markerRef.current) {
+      markerRef.current.remove()
+      markerRef.current = null
     }
   }, [homePos, workPos, currentPos, selectedPos, markerEmoji, animate])
   const animDoneRef = React.useRef(null)
@@ -296,7 +300,6 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
         cum.push(cum[i - 1] + Math.hypot(dx, dy))
       }
       const total = cum[cum.length - 1] || 1
-      try { map.fitBounds(pts, { padding: [30, 30], animate: false }) } catch { /* ignore */ }
       marker = window.L.marker(pts[0], {
         icon: window.L.divIcon({ className: 'home-marker travel-marker', html: '🙂', iconSize: [36, 36], iconAnchor: [18, 18] }),
         zIndexOffset: 1000, interactive: false,
