@@ -58,6 +58,25 @@ const SEED_FEED = [
     at: '2021-12-22 08:15', dice: null },
 ]
 
+const HK_BOUNDS = [[22.13, 113.82], [22.58, 114.46]]
+const SEED_GAME_NOTES = [
+  { id: 'dm-world-intro', from: 'DM', title: '寒港',
+    body: '寒港係 #817 嘅香港：科技落後，好多人捱餓，黑幫、打劫、販毒、詐騙周圍都係。官堂鹽田喺官堂灣，2021年12月22日開工，好似五十年代嘅鹽田咁。你唔一定要加入鹽田——佢係一個安全嘅中心，提供工作機會。加入，你會識到五位核心成員；唔加入，你可以喺寒港四圍行，可能會撞到其他玩家。而官堂出面好危險。',
+    date: '2021年12月22日' },
+]
+function migratePlayer(player, oldNotes) {
+  if (!player) return player
+  const mappedOld = (Array.isArray(oldNotes) ? oldNotes : []).map((n, i) => ({
+    id: n.id || `old-note-${i}`, title: n.title || '', body: n.body || '',
+    date: n.date || n.at || '',
+  }))
+  return {
+    ...player,
+    myNotes: Array.isArray(player.myNotes) ? player.myNotes : mappedOld,
+    gameNotes: Array.isArray(player.gameNotes) ? player.gameNotes : SEED_GAME_NOTES,
+    mapPins: Array.isArray(player.mapPins) ? player.mapPins : [],
+  }
+}
 function inGameDate(now = new Date()) {
   const d = new Date(now)
   d.setFullYear(d.getFullYear() - 5)
@@ -109,7 +128,10 @@ function fmtMod(m) { return m >= 0 ? `+${m}` : `${m}` }
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return JSON.parse(raw)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      return { ...parsed, player: migratePlayer(parsed.player, parsed.notes) }
+    }
   } catch { /* fresh */ }
   return { player: null, loggedIn: false, feed: SEED_FEED, notes: [] }
 }
@@ -239,7 +261,6 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
       if (i === pts.length - 1 || nextWater !== water) {
         window.L.polyline(pts.slice(segStart, i + 1), {
           color: color || '#2563eb', weight: 4, opacity: 0.9,
-          dashArray: water ? '6 6' : null,
         }).addTo(group)
         segStart = i
       }
@@ -347,7 +368,7 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
     let cancelled = false
     function init() {
       if (cancelled || !ref.current || mapRef.current || !window.L) return
-      const map = window.L.map(ref.current, { minZoom: 9, maxBounds: [[22.13, 113.82], [22.58, 114.46]], maxBoundsViscosity: 1.0 }).setView([22.32, 114.17], 11)
+      const map = window.L.map(ref.current, { minZoom: 10, maxBounds: [[22.13, 113.82], [22.58, 114.46]], maxBoundsViscosity: 1.0 }).setView([22.32, 114.17], 11)
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
       }).addTo(map)
@@ -414,7 +435,7 @@ function MeMap({ homePos, workPos, currentPos }) {
     let cancelled = false
     function init() {
       if (cancelled || !ref.current || mapRef.current || !window.L) return
-      const map = window.L.map(ref.current, { minZoom: 9, maxBounds: [[22.13, 113.82], [22.58, 114.46]], maxBoundsViscosity: 1.0 }).setView([22.32, 114.17], 11)
+      const map = window.L.map(ref.current, { minZoom: 10, maxBounds: [[22.13, 113.82], [22.58, 114.46]], maxBoundsViscosity: 1.0 }).setView([22.32, 114.17], 11)
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
       }).addTo(map)
@@ -456,7 +477,7 @@ function HomeMap({ homePos, onPick }) {
     let cancelled = false
     function init() {
       if (cancelled || !ref.current || mapRef.current || !window.L) return
-      const map = window.L.map(ref.current, { minZoom: 9, maxBounds: [[22.13, 113.82], [22.58, 114.46]], maxBoundsViscosity: 1.0 }).setView([22.32, 114.17], 11)
+      const map = window.L.map(ref.current, { minZoom: 10, maxBounds: [[22.13, 113.82], [22.58, 114.46]], maxBoundsViscosity: 1.0 }).setView([22.32, 114.17], 11)
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
       }).addTo(map)
@@ -507,6 +528,91 @@ function HomeMap({ homePos, onPick }) {
   )
 }
 
+function NotesMap({ homePos, workPos, currentPos, pins, pendingPos, onMapClick, onPinClick }) {
+  const ref = React.useRef(null)
+  const mapRef = React.useRef(null)
+  const layerRef = React.useRef(null)
+  const propsRef = React.useRef({})
+  propsRef.current = { homePos, workPos, currentPos, pins, pendingPos, onMapClick, onPinClick }
+  function redraw() {
+    const map = mapRef.current
+    if (!map || !window.L) return
+    if (layerRef.current) layerRef.current.remove()
+    const pr = propsRef.current
+    const group = window.L.layerGroup()
+    ;[[pr.homePos, '🏠', '你屋企'], [pr.workPos, '🏢', '工作地點'],
+      [pr.currentPos, '🙂', '你而家喺度']].forEach(([pos, emoji, label]) => {
+      if (!pos) return
+      const m = window.L.marker([pos.lat, pos.lng], {
+        icon: window.L.divIcon({ className: 'home-marker', html: emoji, iconSize: [24, 24], iconAnchor: [12, 12] }),
+        zIndexOffset: emoji === '🙂' ? 2000 : 0,
+      }).bindTooltip(label)
+      m.addTo(group)
+    })
+    ;(Array.isArray(pr.pins) ? pr.pins : []).forEach((pin) => {
+      const m = window.L.marker([pin.lat, pin.lng], {
+        icon: window.L.divIcon({ className: 'home-marker', html: '📌', iconSize: [24, 24], iconAnchor: [12, 12] }),
+        bubblingMouseEvents: false,
+      }).bindTooltip(pin.title)
+      m.on('click', () => { if (propsRef.current.onPinClick) propsRef.current.onPinClick(pin) })
+      m.addTo(group)
+    })
+    if (pr.pendingPos) {
+      window.L.marker([pr.pendingPos.lat, pr.pendingPos.lng], {
+        icon: window.L.divIcon({ className: 'home-marker', html: '📌', iconSize: [24, 24], iconAnchor: [12, 12] }),
+        opacity: 0.6,
+      }).addTo(group)
+    }
+    group.addTo(map)
+    layerRef.current = group
+  }
+  React.useEffect(() => { redraw() }, [homePos, workPos, currentPos, pins, pendingPos])
+  React.useEffect(() => {
+    let cancelled = false
+    function init() {
+      if (cancelled || !ref.current || mapRef.current || !window.L) return
+      const map = window.L.map(ref.current, { minZoom: 10, maxBounds: HK_BOUNDS, maxBoundsViscosity: 1.0 }).setView([22.32, 114.17], 11)
+      window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
+      }).addTo(map)
+      mapRef.current = map
+      const pr = propsRef.current
+      const pts = [pr.currentPos, pr.homePos, pr.workPos]
+        .filter(Boolean).map((pos) => [pos.lat, pos.lng])
+      if (pts.length > 1) map.fitBounds(pts, { padding: [40, 40] })
+      else if (pts.length === 1) map.setView(pts[0], 13)
+      map.on('click', (e) => {
+        const { lat, lng } = e.latlng
+        if (lat < HK_BOUNDS[0][0] || lat > HK_BOUNDS[1][0]
+          || lng < HK_BOUNDS[0][1] || lng > HK_BOUNDS[1][1]) return
+        if (propsRef.current.onMapClick) propsRef.current.onMapClick({ lat, lng })
+      })
+      redraw()
+    }
+    if (window.L) init()
+    else {
+      const css = document.createElement('link')
+      css.rel = 'stylesheet'
+      css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
+      document.head.appendChild(css)
+      const js = document.createElement('script')
+      js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+      js.onload = init
+      document.head.appendChild(js)
+    }
+    return () => {
+      cancelled = true
+      if (mapRef.current) { mapRef.current.remove(); mapRef.current = null }
+    }
+  }, [])
+  return (
+    <div className="pinmap">
+      <div ref={ref} className="real-map" />
+      <p className="fineprint">🏠 屋企{workPos ? ' · 🏢 工作地點' : ''} · 🙂 你而家喺度 · 📌 你嘅圖釘（撳地圖加圖釘）</p>
+    </div>
+  )
+}
+
 export default function App() {
   const [state, setState] = useState(loadState)
   const [tab, setTab] = useState('feed')
@@ -536,6 +642,15 @@ export default function App() {
   const [noteTitle, setNoteTitle] = useState('')
   const [noteBody, setNoteBody] = useState('')
   const [openNote, setOpenNote] = useState(null)
+  const [notesTab, setNotesTab] = useState('mine')
+  const [editingNoteId, setEditingNoteId] = useState(null)
+  const [editNoteTitle, setEditNoteTitle] = useState('')
+  const [editNoteBody, setEditNoteBody] = useState('')
+  const [openGameNote, setOpenGameNote] = useState(null)
+  const [pinDraftPos, setPinDraftPos] = useState(null)
+  const [pinTitle, setPinTitle] = useState('')
+  const [pinBody, setPinBody] = useState('')
+  const [openPinId, setOpenPinId] = useState(null)
   const [chatSel, setChatSel] = useState(null)
   const [workState, setWorkState] = useState(null)
   const [routeInfo, setRouteInfo] = useState(null)
@@ -643,6 +758,12 @@ export default function App() {
         spirit: 100 + modifier(stats.CON) * 10,
         spiritMax: 100 + modifier(stats.CON) * 10,
         inventory: ['舊棉襖', '鐵鏟', '半個饅頭'],
+        myNotes: (Array.isArray(s.notes) ? s.notes : []).map((n, i) => ({
+          id: n.id || `old-note-${i}`, title: n.title || '', body: n.body || '',
+          date: n.date || n.at || '',
+        })),
+        gameNotes: SEED_GAME_NOTES,
+        mapPins: [],
       },
     }))
   }
@@ -1179,7 +1300,7 @@ export default function App() {
 
       <nav className="tabs main-tabs">
         {[['feed', '動態'], ['me', '我'], ['party', '同伴'],
-          ['chat', '對話紀錄'], ['world', '寒港']].map(([id, label]) => (
+          ['chat', '對話紀錄'], ['world', '筆記']].map(([id, label]) => (
           <button key={id} type="button"
             className={tab === id ? 'tab active' : 'tab'}
             onClick={() => { endTravelNow(); setTab(id) }}>{label}</button>
@@ -1581,48 +1702,182 @@ export default function App() {
 
       {tab === 'world' && (
         <section className="card">
-          <h2>寒港</h2>
-          <p>
-            寒港係 #817 嘅香港：科技落後，好多人捱餓，黑幫、打劫、販毒、詐騙周圍都係。
-            官堂鹽田喺官堂灣，2021年12月22日開工，好似五十年代嘅鹽田咁。
-            你唔一定要加入鹽田——佢係一個安全嘅中心，提供工作機會。
-            加入，你會識到五位核心成員；唔加入，你可以喺寒港四圍行，
-            可能會撞到其他玩家。而官堂出面好危險。
-          </p>
-          <h3>我嘅筆記</h3>
-          <div className="note-list">
-            {(Array.isArray(state.notes) ? state.notes : []).map((n, i) => (
-              <div key={i} className="note-item">
-                <button type="button" className="chat-select"
-                  onClick={() => setOpenNote(openNote === i ? null : i)}>
-                  <strong>{n.title}</strong><span>{n.at}</span>
-                </button>
-                {openNote === i && <p className="note-body">{n.body}</p>}
-              </div>
+          <h2>筆記</h2>
+          <div className="tabs">
+            {[['mine', '我嘅筆記'], ['game', '遊戲筆記'],
+              ['map', '地圖'], ['write', '寫筆記']].map(([id, label]) => (
+              <button key={id} type="button"
+                className={notesTab === id ? 'tab active' : 'tab'}
+                onClick={() => setNotesTab(id)}>{label}</button>
             ))}
-            {(Array.isArray(state.notes) ? state.notes : []).length === 0
-              && <p className="fineprint">未有筆記。</p>}
           </div>
-          <label>
-            筆記標題
-            <input value={noteTitle} placeholder="例如：阿烈嘅人喺西貢出現"
-              onChange={(e) => setNoteTitle(e.target.value)} />
-          </label>
-          <label>
-            筆記內容
-            <textarea rows={6} className="notes" value={noteBody}
-              placeholder="寫低你查到嘅嘢、懷疑嘅人、記住嘅地點…只有你睇到。"
-              onChange={(e) => setNoteBody(e.target.value)} />
-          </label>
-          <button type="button" className="primary"
-            disabled={!noteTitle.trim() || !noteBody.trim()}
-            onClick={() => {
-              const note = { title: noteTitle.trim(), body: noteBody.trim(),
-                at: formatDate(today) }
-              setState((st) => ({ ...st,
-                notes: [...(Array.isArray(st.notes) ? st.notes : []), note] }))
-              setNoteTitle(''); setNoteBody('')
-            }}>儲存筆記</button>
+
+          {notesTab === 'mine' && (
+            <div className="note-list">
+              {(Array.isArray(player.myNotes) ? player.myNotes : []).map((n) => (
+                <div key={n.id} className="note-item">
+                  <button type="button" className="chat-select"
+                    onClick={() => setOpenNote(openNote === n.id ? null : n.id)}>
+                    <strong>{n.title}</strong><span>{n.date}</span>
+                  </button>
+                  {openNote === n.id && editingNoteId !== n.id
+                    && <p className="note-body">{n.body}</p>}
+                  {editingNoteId === n.id ? (
+                    <div className="note-edit">
+                      <label>
+                        筆記標題
+                        <input value={editNoteTitle}
+                          onChange={(e) => setEditNoteTitle(e.target.value)} />
+                      </label>
+                      <label>
+                        筆記內容
+                        <textarea rows={6} className="notes" value={editNoteBody}
+                          onChange={(e) => setEditNoteBody(e.target.value)} />
+                      </label>
+                      <div className="note-actions">
+                        <button type="button" className="primary"
+                          disabled={!editNoteTitle.trim() || !editNoteBody.trim()}
+                          onClick={() => {
+                            setState((st) => ({ ...st, player: { ...st.player,
+                              myNotes: (st.player.myNotes || []).map((m) => m.id === n.id
+                                ? { ...m, title: editNoteTitle.trim(), body: editNoteBody.trim() }
+                                : m) } }))
+                            setEditingNoteId(null)
+                          }}>儲存</button>
+                        <button type="button" className="ghost"
+                          onClick={() => setEditingNoteId(null)}>取消</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="note-actions">
+                      <button type="button" className="ghost"
+                        onClick={() => {
+                          setEditingNoteId(n.id)
+                          setEditNoteTitle(n.title)
+                          setEditNoteBody(n.body)
+                          setOpenNote(n.id)
+                        }}>編輯</button>
+                      <button type="button" className="ghost"
+                        onClick={() => setState((st) => ({ ...st, player: { ...st.player,
+                          myNotes: (st.player.myNotes || []).filter((m) => m.id !== n.id) } }))}>刪除</button>
+                    </div>
+                  )}
+                </div>
+              ))}
+              {(Array.isArray(player.myNotes) ? player.myNotes : []).length === 0
+                && <p className="fineprint">未有筆記。</p>}
+            </div>
+          )}
+
+          {notesTab === 'game' && (
+            <div className="note-list">
+              {(Array.isArray(player.gameNotes) ? player.gameNotes : []).map((n) => (
+                <div key={n.id} className="note-item">
+                  <button type="button" className="chat-select"
+                    onClick={() => setOpenGameNote(openGameNote === n.id ? null : n.id)}>
+                    <strong>{n.title}</strong><span>{n.from}</span><span>{n.date}</span>
+                  </button>
+                  {openGameNote === n.id && <p className="note-body">{n.body}</p>}
+                </div>
+              ))}
+              {(Array.isArray(player.gameNotes) ? player.gameNotes : []).length === 0
+                && <p className="fineprint">未有遊戲筆記。</p>}
+            </div>
+          )}
+
+          {notesTab === 'map' && (
+            <div>
+              <NotesMap homePos={player.homePos} workPos={player.workPos}
+                currentPos={player.currentPos}
+                pins={Array.isArray(player.mapPins) ? player.mapPins : []}
+                pendingPos={pinDraftPos}
+                onMapClick={(pos) => setPinDraftPos(pos)}
+                onPinClick={(pin) => setOpenPinId(pin.id)} />
+              {pinDraftPos && (
+                <div className="note-edit">
+                  <p className="fineprint">
+                    新圖釘位置：（{pinDraftPos.lat.toFixed(5)}, {pinDraftPos.lng.toFixed(5)}）
+                  </p>
+                  <label>
+                    圖釘標題
+                    <input value={pinTitle} placeholder="例如：阿烈嘅人喺呢度出現"
+                      onChange={(e) => setPinTitle(e.target.value)} />
+                  </label>
+                  <label>
+                    圖釘內容
+                    <textarea rows={4} className="notes" value={pinBody}
+                      placeholder="寫低呢個地點有咩值得記住…"
+                      onChange={(e) => setPinBody(e.target.value)} />
+                  </label>
+                  <div className="note-actions">
+                    <button type="button" className="primary"
+                      disabled={!pinTitle.trim() || !pinBody.trim()}
+                      onClick={() => {
+                        const pin = { id: `pin-${Date.now()}`,
+                          title: pinTitle.trim(), body: pinBody.trim(),
+                          lat: pinDraftPos.lat, lng: pinDraftPos.lng,
+                          date: formatDate(today) }
+                        setState((st) => ({ ...st, player: { ...st.player,
+                          mapPins: [...(Array.isArray(st.player.mapPins)
+                            ? st.player.mapPins : []), pin] } }))
+                        setPinDraftPos(null); setPinTitle(''); setPinBody('')
+                        setOpenPinId(pin.id)
+                      }}>儲存圖釘</button>
+                    <button type="button" className="ghost"
+                      onClick={() => setPinDraftPos(null)}>取消</button>
+                  </div>
+                </div>
+              )}
+              <div className="note-list">
+                {(Array.isArray(player.mapPins) ? player.mapPins : []).map((pin) => (
+                  <div key={pin.id} className="note-item">
+                    <button type="button" className="chat-select"
+                      onClick={() => setOpenPinId(openPinId === pin.id ? null : pin.id)}>
+                      <strong>📌 {pin.title}</strong>
+                      <span>（{pin.lat.toFixed(4)}, {pin.lng.toFixed(4)}）</span>
+                    </button>
+                    <p className="note-body">{pin.body}</p>
+                    <div className="note-actions">
+                      <button type="button" className="ghost"
+                        onClick={() => setState((st) => ({ ...st, player: { ...st.player,
+                          mapPins: (st.player.mapPins || []).filter((m) => m.id !== pin.id) } }))}>刪除</button>
+                    </div>
+                  </div>
+                ))}
+                {(Array.isArray(player.mapPins) ? player.mapPins : []).length === 0
+                  && <p className="fineprint">未有圖釘。撳地圖任何位置加圖釘。</p>}
+              </div>
+            </div>
+          )}
+
+          {notesTab === 'write' && (
+            <div className="note-edit">
+              <label>
+                筆記標題
+                <input value={noteTitle} placeholder="例如：阿烈嘅人喺西貢出現"
+                  onChange={(e) => setNoteTitle(e.target.value)} />
+              </label>
+              <label>
+                筆記內容
+                <textarea rows={6} className="notes" value={noteBody}
+                  placeholder="寫低你查到嘅嘢、懷疑嘅人、記住嘅地點…只有你睇到。"
+                  onChange={(e) => setNoteBody(e.target.value)} />
+              </label>
+              <button type="button" className="primary"
+                disabled={!noteTitle.trim() || !noteBody.trim()}
+                onClick={() => {
+                  const note = { id: `note-${Date.now()}`,
+                    title: noteTitle.trim(), body: noteBody.trim(),
+                    date: formatDate(today) }
+                  setState((st) => ({ ...st, player: { ...st.player,
+                    myNotes: [...(Array.isArray(st.player.myNotes)
+                      ? st.player.myNotes : []), note] } }))
+                  setNoteTitle(''); setNoteBody('')
+                  setOpenNote(note.id)
+                  setNotesTab('mine')
+                }}>儲存筆記</button>
+            </div>
+          )}
         </section>
       )}
     </div>
