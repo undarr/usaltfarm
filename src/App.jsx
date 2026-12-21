@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import './App.css'
+import { snap as snapToRoad } from './fetch.js'
 
 const STORAGE_KEY = 'usaltfarm-state-v2'
 
@@ -166,7 +167,7 @@ function WeatherVisual({ weather, density, tested, showEgg }) {
     </svg>
   )
 }
-function PinMap({ value, onChange }) {
+function PinMap({ value, onChange, homePos }) {
   const ref = React.useRef(null)
   const mapRef = React.useRef(null)
   const markerRef = React.useRef(null)
@@ -178,6 +179,11 @@ function PinMap({ value, onChange }) {
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
       }).addTo(map)
+      if (homePos) {
+        window.L.marker([homePos.lat, homePos.lng], {
+          icon: window.L.divIcon({ className: 'home-marker', html: '🏠', iconSize: [24, 24], iconAnchor: [12, 12] }),
+        }).addTo(map).bindTooltip('你屋企')
+      }
       PLACES.forEach((pl) => {
         window.L.circleMarker([pl.lat, pl.lng], { radius: 5, color: '#1f7a6d' })
           .addTo(map).bindTooltip(pl.name)
@@ -185,7 +191,12 @@ function PinMap({ value, onChange }) {
       })
       map.on('click', (e) => {
         let best = null, bestD = 1e9
-        PLACES.forEach((pl) => {
+        if (homePos) {
+        window.L.marker([homePos.lat, homePos.lng], {
+          icon: window.L.divIcon({ className: 'home-marker', html: '🏠', iconSize: [24, 24], iconAnchor: [12, 12] }),
+        }).addTo(map).bindTooltip('你屋企')
+      }
+      PLACES.forEach((pl) => {
           const d = (pl.lat - e.latlng.lat) ** 2 + (pl.lng - e.latlng.lng) ** 2
           if (d < bestD) { bestD = d; best = pl }
         })
@@ -223,6 +234,66 @@ function PinMap({ value, onChange }) {
   )
 }
 
+function HomeMap({ homePos, onPick }) {
+  const ref = React.useRef(null)
+  const mapRef = React.useRef(null)
+  const markerRef = React.useRef(null)
+  const [msg, setMsg] = React.useState('')
+  React.useEffect(() => {
+    let cancelled = false
+    function init() {
+      if (cancelled || !ref.current || mapRef.current || !window.L) return
+      const map = window.L.map(ref.current).setView([22.32, 114.17], 11)
+      window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
+      }).addTo(map)
+      map.on('click', async (e) => {
+        setMsg('搵緊最近嘅路…')
+        try {
+          const snapped = await snapToRoad(e.latlng.lat, e.latlng.lng)
+          if (!snapped || snapped.dist >= 500) {
+            setMsg(`呢度離最近嘅路有 ${snapped ? Math.round(snapped.dist) : '好遠'} 米，超過 500 米，唔可以住呢度。撳近啲條路嘅位置啦。`)
+            return
+          }
+          const [lat, lng] = snapped.pt
+          if (markerRef.current) markerRef.current.remove()
+          markerRef.current = window.L.marker([lat, lng], {
+            icon: window.L.divIcon({ className: 'home-marker', html: '🏠', iconSize: [24, 24], iconAnchor: [12, 12] }),
+          }).addTo(map).bindTooltip('你屋企')
+          let best = null, bestD = 1e9
+          PLACES.forEach((pl) => {
+            const d = (pl.lat - lat) ** 2 + (pl.lng - lng) ** 2
+            if (d < bestD) { bestD = d; best = pl }
+          })
+          setMsg(`已揀屋企：${best ? best.name + '附近' : ''}（${lat.toFixed(5)}, ${lng.toFixed(5)}），離你撳嘅位置 ${Math.round(snapped.dist)} 米。`)
+          onPick({ lat, lng, label: best ? `${best.name}附近` : '寒港' })
+        } catch {
+          setMsg('地圖資料載入唔到，請再試一次。')
+        }
+      })
+      mapRef.current = map
+    }
+    if (window.L) init()
+    else {
+      const css = document.createElement('link')
+      css.rel = 'stylesheet'
+      css.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'
+      document.head.appendChild(css)
+      const js = document.createElement('script')
+      js.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'
+      js.onload = init
+      document.head.appendChild(js)
+    }
+    return () => { cancelled = true }
+  }, [])
+  return (
+    <div className="pinmap">
+      <div ref={ref} className="real-map" />
+      <p className="fineprint">{msg || '撳地圖揀你住邊度（要喺路邊 500 米之內）'}</p>
+    </div>
+  )
+}
+
 export default function App() {
   const [state, setState] = useState(loadState)
   const [tab, setTab] = useState('feed')
@@ -240,6 +311,7 @@ export default function App() {
     whyJoined: '', joinedWhen: '', age: '', home: '', skills: '',
     goal: '', lifeEvents: '', offLimits: '',
   })
+  const [homePos, setHomePos] = useState(null)
   const [editField, setEditField] = useState(null)
   const [editText, setEditText] = useState('')
   const [showHistory, setShowHistory] = useState(null)
@@ -272,7 +344,7 @@ export default function App() {
 
   function createCharacter(e) {
     e.preventDefault()
-    if (!form.name.trim() || form.pin.trim().length < 4) return
+    if (!form.name.trim() || form.pin.trim().length < 4 || !homePos) return
     const stats = {}
     ABILITIES.forEach((a, i) => { stats[a.key] = STANDARD_ARRAY[i] })
     setActionType('搵工')
@@ -284,7 +356,7 @@ export default function App() {
         realName: form.realName.trim(), gender: form.gender,
         referredBy: form.referredBy.trim(), whyJoined: form.whyJoined.trim(),
         joinedWhen: form.joinedWhen.trim(), age: form.age.trim(),
-        home: form.home.trim(), skills: form.skills.trim(),
+        home: homePos.label, homePos: { lat: homePos.lat, lng: homePos.lng }, skills: form.skills.trim(),
         goal: form.goal.trim(), lifeEvents: form.lifeEvents.trim(),
         offLimits: form.offLimits.trim(),
         goalLog: [], lifeEventsLog: [],
@@ -450,11 +522,10 @@ export default function App() {
                 <input value={form.age} placeholder="例如：18（我今年 2026 年 23 歲），寫一個我會信嘅就得㗎喇"
                   onChange={(e) => setForm({ ...form, age: e.target.value })} />
               </label>
-              <label>
-                你喺{formatDate(today)}住邊度？
-                <input value={form.home} placeholder="例如：旺角、九龍城、寶琳…寫一個我會信嘅就得㗎喇"
-                  onChange={(e) => setForm({ ...form, home: e.target.value })} />
-              </label>
+              <div className="form-field">
+                <span>你喺{formatDate(today)}住邊度？撳地圖揀你屋企</span>
+                <HomeMap homePos={homePos} onPick={setHomePos} />
+              </div>
               <label>
                 你有啲咩興趣喜好／生活技能？
                 <textarea value={form.skills} rows={2}
@@ -673,7 +744,7 @@ export default function App() {
                 {jobChoice === 'saltfarm' ? (
                   <>
                     <p className="fineprint">工作地點：駱駝漆大廈第二座（鹽倉）</p>
-                    <PinMap value="官堂（駱駝漆大廈第二座）" onChange={() => {}} />
+                    <PinMap value="官堂（駱駝漆大廈第二座）" onChange={() => {}} homePos={player.homePos} />
                   </>
                 ) : (
                   <>
@@ -683,13 +754,13 @@ export default function App() {
                         onChange={(e) => setJobOther(e.target.value)} />
                     </label>
                     <p className="fineprint">喺邊度做？撳地圖揀地點。</p>
-                    <PinMap value={place} onChange={setPlace} />
+                    <PinMap value={place} onChange={setPlace} homePos={player.homePos} />
                   </>
                 )}
               </>
             )}
             {['社交', '探索', '搬屋'].includes(actionType) && (
-              <PinMap value={place} onChange={setPlace} />
+              <PinMap value={place} onChange={setPlace} homePos={player.homePos} />
             )}
             {(actionType === '交易' || actionType === '對話') && (
               <label>
@@ -824,7 +895,7 @@ export default function App() {
             <span className="pill">精神 {player.spirit ?? 100}/{player.spiritMax ?? 100}</span>
             <span className="pill">錢 ${player.money}</span>
             <span className="pill">工作 {player.jobLabel || '未有工'}</span>
-            <span className="pill">住處 {player.home || '（未填）'}</span>
+            <span className="pill">🏠 住處 {player.home || '（未填）'}{player.homePos ? `（${player.homePos.lat.toFixed(5)}, ${player.homePos.lng.toFixed(5)}）` : ''}</span>
           </div>
           <h3>六圍能力</h3>
           <Radar stats={player.stats} />
@@ -876,7 +947,7 @@ export default function App() {
             <div><dt>點解當初會入鹽田</dt><dd>{player.whyJoined || '（未填）'}</dd></div>
             <div><dt>幾時入鹽田</dt><dd>{player.joinedWhen || '（未填）'}</dd></div>
             <div><dt>{player.registeredAt || ''} 年齡</dt><dd>{player.age || '（未填）'}</dd></div>
-            <div><dt>{player.registeredAt || ''} 住邊度</dt><dd>{player.home || '（未填）'}</dd></div>
+            <div><dt>{player.registeredAt || ''} 住邊度</dt><dd>🏠 {player.home || '（未填）'}{player.homePos ? `（${player.homePos.lat.toFixed(5)}, ${player.homePos.lng.toFixed(5)}）` : ''}</dd></div>
             <div><dt>興趣喜好／生活技能</dt><dd>{player.skills || '（未填）'}</dd></div>
           </dl>
           {[['goal', '人生目標', true], ['lifeEvents', '人生大事', true],

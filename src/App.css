@@ -90,3 +90,4 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .reset-day { flex: none; }
 .pill-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
 .pill { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 999px; padding: 6px 14px; }
+.home-marker { font-size: 20px; background: none; border: none; }
