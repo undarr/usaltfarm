@@ -100,8 +100,11 @@ function actionCost(player, type) {
 }
 function transportCost(player, totalDist) {
   if (totalDist < 50) return 0
-  const base = Math.min(10, Math.max(1, 1 + Math.floor(totalDist / 2000)))
+  const base = Math.min(10, Math.ceil(Math.sqrt(totalDist / 1000)))
   return Math.max(1, base - Math.max(0, modifier(player.stats.DEX)))
+}
+function routeKm(totalDist) {
+  return `<${Math.max(1, Math.ceil(totalDist / 1000))} 公里`
 }
 function fmtMod(m) { return m >= 0 ? `+${m}` : `${m}` }
 function loadState() {
@@ -567,7 +570,7 @@ export default function App() {
     if (shownRoute.error) return <p className="fineprint">搵唔到去嗰度嘅路。</p>
     return (
       <p className="fineprint">
-        {prefix}路程 {(shownRoute.totalDist / 1000).toFixed(1)} 公里 ·
+        {prefix}路程 {routeKm(shownRoute.totalDist)} ·
         交通精神 {shownRoute.travel}
         {['社交', '探索'].includes(actionType)
           && ` · 合共精神 ${actionCost(player, actionType) + shownRoute.travel}`}
@@ -632,11 +635,11 @@ export default function App() {
       text = text || `我決定去${label}做嘢。`
     }
     if (['社交', '探索'].includes(actionType)) {
-      text += `（路程 ${(route.totalDist / 1000).toFixed(1)} 公里，交通精神 -${travel}，合共 -${cost}）`
+      text += `（路程 ${routeKm(route.totalDist)}，交通精神 -${travel}，合共 -${cost}）`
     }
     if (actionType === '搬屋') {
       text = text || `我搬咗去${place}住。`
-      text += `（舊屋新屋來回搬 5 次，單程 ${(route.totalDist / 1000).toFixed(1)} 公里，精神 -${cost}）`
+      text += `（舊屋新屋來回搬 5 次，單程 ${routeKm(route.totalDist)}，精神 -${cost}）`
     }
     const entry = {
       id: `a-${now.getTime()}`, author: player.name, type: actionType,
@@ -853,7 +856,7 @@ export default function App() {
       place: player.jobLabel, contact: '',
       text: travel === 0
         ? '我已經喺公司，唔使交通精神。'
-        : `我返到公司。（路程 ${(route.totalDist / 1000).toFixed(1)} 公里，交通精神 -${travel}）`,
+        : `我返到公司。（路程 ${routeKm(route.totalDist)}，交通精神 -${travel}）`,
       at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
     }
     setState((st) => ({
