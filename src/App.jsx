@@ -301,7 +301,7 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
       }
       const total = cum[cum.length - 1] || 1
       marker = window.L.marker(pts[0], {
-        icon: window.L.divIcon({ className: 'home-marker travel-marker', html: '🙂', iconSize: [36, 36], iconAnchor: [18, 18] }),
+        icon: window.L.divIcon({ className: 'home-marker travel-marker', html: '🙂', iconSize: [48, 48], iconAnchor: [24, 24] }),
         zIndexOffset: 1000, interactive: false,
       }).addTo(map)
       const duration = animate.seconds * 1000
