@@ -210,11 +210,16 @@ function emojiMarker(map, pos, emoji, label) {
     icon: window.L.divIcon({ className: 'home-marker', html: emoji, iconSize: [24, 24], iconAnchor: [12, 12] }),
   }).addTo(map).bindTooltip(label)
 }
-function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, readOnly, labelOnTop, route, routeColor, hideLabel, animate, onAnimationDone }) {
+function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, markerEmoji, readOnly, labelOnTop, route, routeColor, hideLabel, animate, onAnimationDone }) {
   const ref = React.useRef(null)
   const mapRef = React.useRef(null)
   const markerRef = React.useRef(null)
   const routeLayerRef = React.useRef(null)
+  const homeMarkerRef = React.useRef(null)
+  const workMarkerRef = React.useRef(null)
+  const currentMarkerRef = React.useRef(null)
+  const propsRef = React.useRef({})
+  propsRef.current = { homePos, workPos, currentPos, selectedPos, markerEmoji, animate }
   const routeRef = React.useRef(null)
   routeRef.current = { route, routeColor }
   const [msg, setMsg] = React.useState('')
@@ -243,8 +248,31 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, re
     routeLayerRef.current = group
   }
   React.useEffect(() => {
+    if (animate) return
     if (mapRef.current && window.L) drawRoute(mapRef.current)
-  }, [route, routeColor])
+  }, [route, routeColor, animate])
+  React.useEffect(() => {
+    const map = mapRef.current
+    if (!map || !window.L) return
+    const sync = (ref, pos, emoji, label) => {
+      if (!pos) { if (ref.current) { ref.current.remove(); ref.current = null } return }
+      if (ref.current) ref.current.setLatLng([pos.lat, pos.lng])
+      else ref.current = emojiMarker(map, pos, emoji, label)
+    }
+    sync(homeMarkerRef, homePos, '🏠', '你屋企')
+    sync(workMarkerRef, workPos, '🏢', '工作地點')
+    sync(currentMarkerRef, currentPos, '🙂', '你而家喺度')
+    if (currentMarkerRef.current) {
+      const el = currentMarkerRef.current.getElement()
+      if (el) el.style.display = animate ? 'none' : ''
+    }
+    if (selectedPos && markerEmoji) {
+      if (markerRef.current) markerRef.current.setLatLng([selectedPos.lat, selectedPos.lng])
+      else markerRef.current = emojiMarker(map, selectedPos, markerEmoji, '已選地點')
+      const el = markerRef.current.getElement()
+      if (el) el.style.display = ''
+    }
+  }, [homePos, workPos, currentPos, selectedPos, markerEmoji, animate])
   const animDoneRef = React.useRef(null)
   animDoneRef.current = onAnimationDone
   React.useEffect(() => {
@@ -268,9 +296,9 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, re
         cum.push(cum[i - 1] + Math.hypot(dx, dy))
       }
       const total = cum[cum.length - 1] || 1
-      try { map.fitBounds(pts, { padding: [30, 30] }) } catch { /* ignore */ }
+      try { map.fitBounds(pts, { padding: [30, 30], animate: false }) } catch { /* ignore */ }
       marker = window.L.marker(pts[0], {
-        icon: window.L.divIcon({ className: 'home-marker travel-marker', html: '🙂', iconSize: [28, 28], iconAnchor: [14, 14] }),
+        icon: window.L.divIcon({ className: 'home-marker travel-marker', html: '🙂', iconSize: [36, 36], iconAnchor: [18, 18] }),
         zIndexOffset: 1000, interactive: false,
       }).addTo(map)
       const duration = animate.seconds * 1000
@@ -308,9 +336,13 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, re
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
       }).addTo(map)
-      emojiMarker(map, homePos, '🏠', '你屋企')
-      emojiMarker(map, workPos, '🏢', '工作地點')
-      emojiMarker(map, currentPos, '🙂', '你而家喺度')
+      const pr = propsRef.current
+      homeMarkerRef.current = emojiMarker(map, pr.homePos, '🏠', '你屋企')
+      workMarkerRef.current = emojiMarker(map, pr.workPos, '🏢', '工作地點')
+      currentMarkerRef.current = emojiMarker(map, pr.currentPos, '🙂', '你而家喺度')
+      if (pr.selectedPos && pr.markerEmoji) {
+        markerRef.current = emojiMarker(map, pr.selectedPos, pr.markerEmoji, '已選地點')
+      }
       drawRoute(map)
       if (!readOnly) map.on('click', async (e) => {
         setMsg('搵緊最近嘅路…')
@@ -493,11 +525,13 @@ export default function App() {
   const [routeInfo, setRouteInfo] = useState(null)
   const [commuted, setCommuted] = useState(false)
   const [travelAnim, setTravelAnim] = useState(null)
+  const [frozenRoute, setFrozenRoute] = useState(null)
   const travelResolveRef = React.useRef(null)
   function playTravel(route, seconds) {
     if (!route || !route.flatPolyline || route.flatPolyline.length < 4 || !(seconds > 0)) {
       return Promise.resolve()
     }
+    setFrozenRoute({ actionType, route })
     return new Promise((resolve) => {
       travelResolveRef.current = resolve
       setTravelAnim({ route, seconds, key: Date.now() + Math.random() })
@@ -620,6 +654,7 @@ export default function App() {
   const routeKey = routeFrom && routeTo
     ? `${actionType}|${routeFrom.lat},${routeFrom.lng}|${routeTo.lat},${routeTo.lng}` : ''
   useEffect(() => {
+    if (travelAnim) return
     if (!routeKey || !player) { setRouteInfo(null); return }
     let cancelled = false
     setRouteInfo({ key: routeKey, loading: true })
@@ -636,7 +671,10 @@ export default function App() {
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routeKey])
-  const shownRoute = routeInfo && routeInfo.key === routeKey ? routeInfo : null
+  const shownRoute = travelAnim ? travelAnim.route
+    : frozenRoute && frozenRoute.actionType === actionType
+      && ['社交', '探索', '工作'].includes(actionType) ? frozenRoute.route
+    : routeInfo && routeInfo.key === routeKey ? routeInfo : null
   function routeLine(prefix) {
     if (!routeTo) return <p className="fineprint">撳地圖揀地點之後，會顯示路程同交通精神。</p>
     if (!shownRoute || shownRoute.loading) return <p className="fineprint">計緊路程…</p>
@@ -1145,7 +1183,7 @@ export default function App() {
               {actionTypes.map((t) => (
                 <button key={t} type="button"
                   className={actionType === t ? 'tab active' : 'tab'}
-                  onClick={() => { setActionType(t); setPlace(''); setPlacePos(null) }}>{t}</button>
+                  onClick={() => { setActionType(t); setPlace(''); setPlacePos(null); setFrozenRoute(null) }}>{t}</button>
               ))}
             </div>
             <p className="fineprint">
@@ -1180,7 +1218,7 @@ export default function App() {
                         onChange={(e) => setJobOther(e.target.value)} />
                     </label>
                     <p className="fineprint">喺邊度做？撳地圖揀地點。</p>
-                    <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} markerEmoji="🏢" labelOnTop route={shownRoute} routeColor="#2563eb" animate={travelAnim} onAnimationDone={travelDone} />
+                    <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos); setFrozenRoute(null) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} markerEmoji="🏢" selectedPos={placePos} labelOnTop route={shownRoute} routeColor="#2563eb" animate={travelAnim} onAnimationDone={travelDone} />
                     {routeLine('屋企去公司：')}
                   </>
                 )}
@@ -1192,7 +1230,7 @@ export default function App() {
               </>
             )}
             {['社交', '探索', '搬屋'].includes(actionType) && (<>
-              <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} key={actionType} markerEmoji={actionType === '社交' ? '🎉' : actionType === '探索' ? '🔍' : '📦'} route={shownRoute} routeColor={actionType === '社交' ? '#dc2626' : '#16a34a'} animate={travelAnim} onAnimationDone={travelDone} />
+              <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos); setFrozenRoute(null) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} key={actionType} markerEmoji={actionType === '社交' ? '🎉' : actionType === '探索' ? '🔍' : '📦'} selectedPos={placePos} route={shownRoute} routeColor={actionType === '社交' ? '#dc2626' : '#16a34a'} animate={travelAnim} onAnimationDone={travelDone} />
               {['社交', '探索'].includes(actionType) && routeLine('')}
             </>)}
             {(actionType === '交易' || actionType === '對話') && (
