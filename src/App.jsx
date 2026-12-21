@@ -75,6 +75,7 @@ function migratePlayer(player, oldNotes) {
     myNotes: Array.isArray(player.myNotes) ? player.myNotes : mappedOld,
     gameNotes: Array.isArray(player.gameNotes) ? player.gameNotes : SEED_GAME_NOTES,
     mapPins: Array.isArray(player.mapPins) ? player.mapPins : [],
+    nameLog: Array.isArray(player.nameLog) ? player.nameLog : [],
   }
 }
 function inGameDate(now = new Date()) {
@@ -104,8 +105,9 @@ function formatDate(d) {
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
 }
 function modifier(score) { return Math.floor((score - 10) / 2) }
-function spiritMax(player) { return 100 + modifier(player.stats.CON) * 10 }
+function spiritMax(player) { return 100 + modifier(player?.stats?.CON ?? 10) * 10 }
 function spiritOf(player) {
+  if (!player) return 0
   if (player.stamina != null) return player.stamina
   return player.spirit == null ? spiritMax(player) : player.spirit
 }
@@ -115,11 +117,11 @@ const ACTION_COSTS = {
 }
 function actionCost(player, type) {
   const [base, ability] = ACTION_COSTS[type]
-  return Math.max(1, base - Math.max(0, modifier(player.stats[ability])))
+  return Math.max(1, base - Math.max(0, modifier(player?.stats?.[ability] ?? 10)))
 }
 function transportCost(player, totalDist) {
   const base = Math.min(10, Math.ceil(Math.sqrt(totalDist / 1000)))
-  return Math.max(1, base - Math.max(0, modifier(player.stats.DEX)))
+  return Math.max(1, base - Math.max(0, modifier(player?.stats?.DEX ?? 10)))
 }
 function routeKm(totalDist) {
   return `<${Math.max(1, Math.ceil(totalDist / 1000))} 公里`
@@ -754,8 +756,8 @@ export default function App() {
         home: homePos.label, homePos: { lat: homePos.lat, lng: homePos.lng }, skills: form.skills.trim(),
         goal: form.goal.trim(), lifeEvents: form.lifeEvents.trim(),
         offLimits: form.offLimits.trim(),
-        goalLog: [], lifeEventsLog: [],
-        goalUpdatedAt: null, lifeEventsUpdatedAt: null, offLimitsUpdatedAt: null,
+        goalLog: [], lifeEventsLog: [], nameLog: [],
+        goalUpdatedAt: null, lifeEventsUpdatedAt: null, offLimitsUpdatedAt: null, nameUpdatedAt: null,
         job: null, jobLabel: '', workPos: null, currentPos: { lat: homePos.lat, lng: homePos.lng }, contacts: [], registeredAt: formatDate(inGameDate()),
         stats, proficient: [],
         hp: 100, hpMax: 100, money: 20, lastSleepDate: formatDate(inGameDate()),
@@ -859,7 +861,8 @@ export default function App() {
   const returnCost = returnInfo && returnInfo.key === returnKey ? returnInfo.cost : 0
   const travelToDest = ['社交', '探索', '工作', '搵工'].includes(actionType)
     && shownRoute && !shownRoute.loading && !shownRoute.error ? shownRoute.travel : 0
-  const requiredSpirit = actionType === '搬屋' ? previewCost
+  const requiredSpirit = !player ? 0
+    : actionType === '搬屋' ? previewCost
     : (ACTION_COSTS[actionType] ? actionCost(player, actionType) : 0)
       + (actionType === '工作' && commuted ? 0 : travelToDest) + returnCost
   const spiritShort = !!player && !!destPos && !destIsHome
@@ -981,12 +984,14 @@ export default function App() {
     if (actionType === '搵工') setActionType('工作')
   }
   function updateField(field) {
+    if (field === 'name' && !editText.trim()) return
     const now = new Date()
     const stamp = `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`
     setState((s) => {
       const p = { ...s.player }
-      if (field === 'goal' || field === 'lifeEvents') {
-        const logKey = field === 'goal' ? 'goalLog' : 'lifeEventsLog'
+      if (field === 'goal' || field === 'lifeEvents' || field === 'name') {
+        const logKey = field === 'goal' ? 'goalLog'
+          : field === 'lifeEvents' ? 'lifeEventsLog' : 'nameLog'
         p[logKey] = [...(p[logKey] || []), { text: p[field], at: p[`${field}UpdatedAt`] || '登記時' }]
       }
       p[field] = editText.trim()
@@ -1047,7 +1052,7 @@ export default function App() {
           ) : (
             <form className="auth-form" onSubmit={createCharacter}>
               <label>
-                鹽田員工名
+                #817宇宙名稱
                 <input value={form.name} required placeholder="例如：Udar"
                   onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </label>
@@ -1624,17 +1629,15 @@ export default function App() {
           </div>
           <h3>登記資料</h3>
           <dl className="reg-list">
-            <div><dt>鹽田員工名</dt><dd>{player.name}</dd></div>
             <div><dt>真名</dt><dd>{player.realName || '（未填）'}</dd></div>
             <div><dt>真男／女</dt><dd>{player.gender}</dd></div>
             <div><dt>邊個帶你入鹽田</dt><dd>{player.referredBy || '（未填）'}</dd></div>
             <div><dt>點解當初會入鹽田</dt><dd>{player.whyJoined || '（未填）'}</dd></div>
             <div><dt>幾時入鹽田</dt><dd>{player.joinedWhen || '（未填）'}</dd></div>
             <div><dt>出生日期</dt><dd>{player.birthdate || '（未填）'}{player.birthdate ? `（今日你 ${ageOn(player.birthdate, new Date())} 歲，喺${formatDate(today)}，你 ${ageOn(player.birthdate, today)} 歲。）` : ''}</dd></div>
-            <div><dt>{player.registeredAt || ''} 住邊度</dt><dd>🏠 {player.home || '（未填）'}{player.homePos ? `（${player.homePos.lat.toFixed(5)}, ${player.homePos.lng.toFixed(5)}）` : ''}</dd></div>
             <div><dt>興趣喜好／生活技能</dt><dd>{player.skills || '（未填）'}</dd></div>
           </dl>
-          {[['goal', '人生目標', true], ['lifeEvents', '人生大事', true],
+          {[['name', '#817宇宙名稱', true], ['goal', '人生目標', true], ['lifeEvents', '人生大事', true],
             ['offLimits', '有冇咩話題唔好掂', false]].map(([field, label, weekly]) => (
             <div key={field} className="editable-field">
               <h3>{label}</h3>
@@ -1645,8 +1648,13 @@ export default function App() {
               </p>
               {editField === field ? (
                 <>
-                  <textarea value={editText} rows={3}
-                    onChange={(e) => setEditText(e.target.value)} />
+                  {field === 'name' ? (
+                    <input value={editText}
+                      onChange={(e) => setEditText(e.target.value)} />
+                  ) : (
+                    <textarea value={editText} rows={3}
+                      onChange={(e) => setEditText(e.target.value)} />
+                  )}
                   <div className="check-row">
                     <button type="button" className="primary"
                       onClick={() => updateField(field)}>儲存</button>
