@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import './App.css'
-import { snap as snapToRoad } from './fetch.js'
+import { snap as snapToRoad, pathfind } from './fetch.js'
 
 const STORAGE_KEY = 'usaltfarm-state-v2'
 
@@ -85,6 +85,22 @@ function formatDate(d) {
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
 }
 function modifier(score) { return Math.floor((score - 10) / 2) }
+function staminaMax(player) { return 100 + modifier(player.stats.CON) * 10 }
+function staminaOf(player) {
+  return player.stamina == null ? staminaMax(player) : player.stamina
+}
+const ACTION_COSTS = {
+  '搵工': [25, 'INT'], '工作': [25, 'STR'], '社交': [25, 'CHA'],
+  '探索': [25, 'WIS'], '交易': [2, 'INT'], '對話': [2, 'CHA'],
+}
+function actionCost(player, type) {
+  const [base, ability] = ACTION_COSTS[type]
+  return Math.max(1, base - Math.max(0, modifier(player.stats[ability])))
+}
+function transportCost(player, totalDist) {
+  const base = Math.min(10, Math.max(1, 1 + Math.floor(totalDist / 2000)))
+  return Math.max(1, base - Math.max(0, modifier(player.stats.DEX)))
+}
 function fmtMod(m) { return m >= 0 ? `+${m}` : `${m}` }
 function loadState() {
   try {
@@ -356,7 +372,9 @@ function HomeMap({ homePos, onPick }) {
 export default function App() {
   const [state, setState] = useState(loadState)
   const [tab, setTab] = useState('feed')
-  const [actionType, setActionType] = useState('休息')
+  const [actionType, setActionType] = useState('社交')
+  const [actionError, setActionError] = useState('')
+  const [busy, setBusy] = useState(false)
   const [actionText, setActionText] = useState('')
   const [place, setPlace] = useState('')
   const [placePos, setPlacePos] = useState(null)
@@ -399,8 +417,8 @@ export default function App() {
   const mainContacts = contacts.filter((c) => c.main)
   const otherContacts = contacts.filter((c) => !c.main)
   const actionTypes = player?.job
-    ? ['工作', '社交', '探索', '搬屋', '休息', '交易', '對話']
-    : ['搵工', '社交', '探索', '搬屋', '休息', '交易', '對話']
+    ? ['工作', '社交', '探索', '運輸', '搬屋', '交易', '對話']
+    : ['搵工', '社交', '探索', '運輸', '搬屋', '交易', '對話']
 
   function createCharacter(e) {
     e.preventDefault()
@@ -424,6 +442,7 @@ export default function App() {
         job: null, jobLabel: '', workPos: null, currentPos: { lat: homePos.lat, lng: homePos.lng }, contacts: [], registeredAt: formatDate(inGameDate()),
         stats, proficient: [],
         hp: 100, hpMax: 100, spirit: 100, spiritMax: 100, money: 20,
+        stamina: 100 + modifier(stats.CON) * 10,
         inventory: ['舊棉襖', '鐵鏟', '半個饅頭'],
       },
     }))
@@ -438,13 +457,55 @@ export default function App() {
     }
     setLoginError(saved ? 'GAME PIN 唔啱。' : '未有呢個員工紀錄，請先登記。')
   }
-  function submitAction(e) {
+  async function routeBetween(fromPos, toPos) {
+    const snapA = await snapToRoad(fromPos.lat, fromPos.lng)
+    const snapB = await snapToRoad(toPos.lat, toPos.lng)
+    if (!snapA || !snapB) return null
+    const res = await pathfind(snapA, snapB)
+    if (!res || !Number.isFinite(res.totalDist)) return null
+    return res
+  }
+  async function submitAction(e) {
     e.preventDefault()
+    if (busy) return
+    setActionError('')
     if (actionType === '搵工' && player.quitCooldownUntil
       && Date.now() < player.quitCooldownUntil) return
-    if (!actionText.trim() && actionType !== '搵工' && actionType !== '工作') return
-    if (['社交', '探索', '搬屋'].includes(actionType) && !place) return
+    if (!actionText.trim()
+      && !['搵工', '工作', '運輸', '搬屋'].includes(actionType)) return
+    if (['社交', '探索', '運輸', '搬屋'].includes(actionType) && !place) return
     if ((actionType === '交易' || actionType === '對話') && !contact) return
+    const todayStr = formatDate(today)
+    const talkTradeCount = player.talkTradeDate === todayStr
+      ? (player.talkTradeCount || 0) : 0
+    if (['交易', '對話'].includes(actionType) && talkTradeCount >= 5) {
+      setActionError('今日交易同對話已經用晒 5 次，聽日再嚟。')
+      return
+    }
+    let cost = ACTION_COSTS[actionType] ? actionCost(player, actionType) : 0
+    let route = null
+    if (actionType === '運輸' || actionType === '搬屋') {
+      const fromPos = actionType === '搬屋' ? player.homePos : player.currentPos
+      if (!fromPos || !placePos) {
+        setActionError('未有出發地或者目的地，揀唔到路。')
+        return
+      }
+      setBusy(true)
+      try {
+        route = await routeBetween(fromPos, placePos)
+      } catch { route = null }
+      setBusy(false)
+      if (!route) {
+        setActionError('搵唔到去嗰度嘅路，冇扣體力。換個地點再試。')
+        return
+      }
+      cost = transportCost(player, route.totalDist)
+      if (actionType === '搬屋') cost *= 5
+    }
+    if (staminaOf(player) < cost) {
+      setActionError(`體力唔夠（需要 ${cost}，你得返 ${staminaOf(player)}）。瞓覺可以恢復體力。`)
+      return
+    }
     const now = new Date()
     let text = actionText.trim()
     let jobUpdate = {}
@@ -460,21 +521,52 @@ export default function App() {
       jobUpdate = { job: detected, jobLabel: label, workPos: jobChoice === 'saltfarm' ? { lat: 22.312, lng: 114.226 } : placePos }
       text = text || `我決定去${label}做嘢。`
     }
+    if (actionType === '運輸') {
+      text = text || `我去咗${place}。`
+      text += `（路程 ${(route.totalDist / 1000).toFixed(1)} 公里，體力 -${cost}）`
+    }
+    if (actionType === '搬屋') {
+      text = text || `我搬咗去${place}住。`
+      text += `（舊屋新屋來回搬 5 次，單程 ${(route.totalDist / 1000).toFixed(1)} 公里，體力 -${cost}）`
+    }
     const entry = {
       id: `a-${now.getTime()}`, author: player.name, type: actionType,
       place, contact, text,
       at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
     }
-    const posUpdate = ['社交', '探索', '搬屋'].includes(actionType) && placePos
+    const posUpdate = ['社交', '探索', '運輸'].includes(actionType) && placePos
       ? { currentPos: placePos }
-      : actionType === '休息' && player.homePos ? { currentPos: player.homePos } : {}
+      : actionType === '搬屋' && placePos
+        ? { home: place, homePos: placePos, currentPos: placePos } : {}
+    const talkUpdate = ['交易', '對話'].includes(actionType)
+      ? { talkTradeDate: todayStr, talkTradeCount: talkTradeCount + 1 } : {}
     setState((s) => ({
       ...s,
-      player: { ...s.player, ...jobUpdate, ...posUpdate },
+      player: { ...s.player, ...jobUpdate, ...posUpdate, ...talkUpdate,
+        stamina: staminaOf(s.player) - cost },
       feed: [entry, ...s.feed],
     }))
     setActionText('')
     if (actionType === '搵工') setActionType('工作')
+  }
+  function sleep() {
+    const todayStr = formatDate(today)
+    if (player.lastSleepDate === todayStr) return
+    const recover = 70 + modifier(player.stats.CON) * 5
+    const now = new Date()
+    const entry = {
+      id: `s-${now.getTime()}`, author: player.name, type: '瞓覺',
+      place: player.home || '', contact: '',
+      text: `我返屋企瞓覺，恢復 ${recover} 體力。`,
+      at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
+    }
+    setState((s) => ({
+      ...s,
+      player: { ...s.player, lastSleepDate: todayStr,
+        currentPos: s.player.homePos || s.player.currentPos,
+        stamina: Math.min(staminaMax(s.player), staminaOf(s.player) + recover) },
+      feed: [entry, ...s.feed],
+    }))
   }
   function updateField(field) {
     const now = new Date()
@@ -649,6 +741,11 @@ export default function App() {
   }
   const SALARIES = { saltfarm: 30, shiu: 80, lau: 70, wut: 60, cheung: 70, melexia: 100, other: 40 }
   function startWork() {
+    if (staminaOf(player) < actionCost(player, '工作')) {
+      setActionError(`體力唔夠開工（需要 ${actionCost(player, '工作')}，你得返 ${staminaOf(player)}）。瞓覺可以恢復體力。`)
+      return
+    }
+    setActionError('')
     const weathers = ['晴天', '陰天', '大風', '雨前悶熱', '毛毛雨']
     const weather = weathers[Math.floor(Math.random() * weathers.length)]
     const density = 18 + Math.floor(Math.random() * 14) // ideal 25-28
@@ -758,6 +855,7 @@ export default function App() {
     setState((st) => ({
       ...st,
       player: { ...st.player, money: st.player.money + pay,
+        stamina: staminaOf(st.player) - actionCost(st.player, '工作'),
         currentPos: st.player.workPos || st.player.currentPos,
         lastWorkDate: formatDate(today) },
       feed: [entry, ...st.feed],
@@ -773,7 +871,9 @@ export default function App() {
         <button type="button" className="ghost reset-day" title="開發測試用：重置今日"
           onClick={() => {
             setWorkState(null)
-            setState((st) => ({ ...st, player: { ...st.player, lastWorkDate: null } }))
+            setState((st) => ({ ...st, player: { ...st.player, lastWorkDate: null,
+              lastSleepDate: null, talkTradeDate: null, talkTradeCount: 0,
+              stamina: staminaMax(st.player) } }))
           }}>↺ 重置今日</button>
         <div>
           <h1>寒港官堂鹽田</h1>
@@ -795,6 +895,24 @@ export default function App() {
 
       {tab === 'feed' && (
         <section>
+          <div className="card stamina-card">
+            <div className="check-row">
+              <strong>⚡ 體力 {staminaOf(player)}/{staminaMax(player)}</strong>
+              {player.lastSleepDate === formatDate(today) ? (
+                <span className="fineprint">今日已經瞓過</span>
+              ) : (
+                <button type="button" className="ghost" onClick={sleep}>
+                  瞓覺（恢復 {70 + modifier(player.stats.CON) * 5} 體力）
+                </button>
+              )}
+            </div>
+            <div className="stamina-bar">
+              <div className="stamina-fill" style={{
+                width: `${Math.max(0, Math.min(100, staminaOf(player) / staminaMax(player) * 100))}%`,
+              }} />
+            </div>
+            {actionError && <p className="error">{actionError}</p>}
+          </div>
           <form className="card form" onSubmit={submitAction}>
             <div className="tabs">
               {actionTypes.map((t) => (
@@ -803,6 +921,15 @@ export default function App() {
                   onClick={() => { setActionType(t); setPlace(''); setPlacePos(null) }}>{t}</button>
               ))}
             </div>
+            <p className="fineprint">
+              {ACTION_COSTS[actionType]
+                ? `${actionType}需要 ${actionCost(player, actionType)} 體力`
+                : actionType === '運輸'
+                  ? '運輸需要 1–10 體力，按路程長度計'
+                  : '搬屋需要 5 次運輸嘅體力，按路程長度計'}
+              {['交易', '對話'].includes(actionType)
+                && ` · 今日交易＋對話已用 ${player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/5 次`}
+            </p>
             {actionType === '搵工' && (
               <>
                 <label>
@@ -832,11 +959,11 @@ export default function App() {
                   && Date.now() < player.quitCooldownUntil && (
                   <p className="error">你啱啱辭工，未來兩日唔可以搵新工。等冷靜期過咗先再嚟。</p>
                 )}
-                <button type="submit" className="primary">提交搵工</button>
+                <button type="submit" className="primary" disabled={busy}>{busy ? '計緊路程…' : '提交搵工'}</button>
               </>
             )}
-            {['社交', '探索', '搬屋'].includes(actionType) && (
-              <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} key={actionType} markerEmoji={actionType === '社交' ? '🎉' : actionType === '探索' ? '🔍' : '📦'} />
+            {['社交', '探索', '運輸', '搬屋'].includes(actionType) && (
+              <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} key={actionType} markerEmoji={actionType === '社交' ? '🎉' : actionType === '探索' ? '🔍' : actionType === '運輸' ? '🙂' : '📦'} />
             )}
             {(actionType === '交易' || actionType === '對話') && (
               <label>
@@ -939,12 +1066,12 @@ export default function App() {
             {!['工作', '搵工'].includes(actionType) && (
               <>
                 <label>
-                  {actionType === '搬屋' ? '' : '你做咩？'}
+                  {['搬屋', '運輸'].includes(actionType) ? '' : '你做咩？'}
                   <textarea value={actionText} rows={3}
                     placeholder="寫低你嘅行動，GM 會回覆結果"
                     onChange={(e) => setActionText(e.target.value)} />
                 </label>
-                <button type="submit" className="primary">提交{actionType}</button>
+                <button type="submit" className="primary" disabled={busy}>{busy ? '計緊路程…' : `提交${actionType}`}</button>
               </>
             )}
           </form>
