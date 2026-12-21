@@ -184,11 +184,6 @@ function PinMap({ value, onChange, homePos }) {
           icon: window.L.divIcon({ className: 'home-marker', html: '🏠', iconSize: [24, 24], iconAnchor: [12, 12] }),
         }).addTo(map).bindTooltip('你屋企')
       }
-      PLACES.forEach((pl) => {
-        window.L.circleMarker([pl.lat, pl.lng], { radius: 5, color: '#1f7a6d' })
-          .addTo(map).bindTooltip(pl.name)
-          .on('click', () => onChange(pl.name))
-      })
       map.on('click', (e) => {
         let best = null, bestD = 1e9
         if (homePos) {
@@ -223,13 +218,6 @@ function PinMap({ value, onChange, homePos }) {
     <div className="pinmap">
       <div ref={ref} className="real-map" />
       <p className="fineprint">{value ? `已選地點：${value}` : '撳地圖上面嘅地點嚟揀'}</p>
-      <div className="place-chips">
-        {PLACES.map((pl) => (
-          <button key={pl.name} type="button"
-            className={value.startsWith(pl.name) ? 'chip active' : 'chip'}
-            onClick={() => onChange(pl.name)}>{pl.name}</button>
-        ))}
-      </div>
     </div>
   )
 }
