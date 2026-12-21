@@ -1565,12 +1565,19 @@ export default function App() {
       {tab === 'me' && (
         <section className="card">
           <h2>{player.name}</h2>
-          <div className="pill-row">
-            <span className="pill">生命 {player.hp}/{player.hpMax}</span>
-            <span className="pill">⚡ 精神 {spiritOf(player)}/{spiritMax(player)}</span>
-            <span className="pill">錢 ${player.money}</span>
-            <span className="pill">工作 {player.jobLabel || '未有工'}</span>
-            <span className="pill">🏠 住處 {player.home || '（未填）'}{player.homePos ? `（${player.homePos.lat.toFixed(5)}, ${player.homePos.lng.toFixed(5)}）` : ''}</span>
+          <div className="stat-bars">
+            <div className="stat-bar-row">
+              <span>生命 {player.hp}/{player.hpMax}</span>
+              <div className="stamina-bar">
+                <div className="health-fill" style={{ width: `${Math.max(0, Math.min(100, player.hpMax ? player.hp / player.hpMax * 100 : 0))}%` }} />
+              </div>
+            </div>
+            <div className="stat-bar-row">
+              <span>⚡ 精神 {spiritOf(player)}/{spiritMax(player)}</span>
+              <div className="stamina-bar">
+                <div className="stamina-fill" style={{ width: `${Math.max(0, Math.min(100, spiritMax(player) ? spiritOf(player) / spiritMax(player) * 100 : 0))}%` }} />
+              </div>
+            </div>
           </div>
           <MeMap homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos || player.homePos} />
           <h3>六圍能力</h3>
@@ -1610,6 +1617,7 @@ export default function App() {
           )}
           <h3>物品</h3>
           <div className="pill-row">
+            <span className="pill">💰 ${player.money}</span>
             {player.inventory.map((item) => (
               <span key={item} className="pill">{item}</span>
             ))}

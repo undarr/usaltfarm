@@ -102,3 +102,7 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .action-card { max-width: none; width: 100%; margin: 24px 0; box-sizing: border-box; }
 .stamina-reserve { height: 100%; background: repeating-linear-gradient(-45deg, #7dd3fc 0 4px, transparent 4px 8px); transition: width .3s; }
+
+.stat-bars { display: grid; gap: 10px; margin: 12px 0; }
+.stat-bar-row span { font-weight: 600; }
+.health-fill { height: 100%; background: #dc2626; border-radius: 5px; transition: width .3s; }
