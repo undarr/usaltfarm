@@ -553,6 +553,10 @@ export default function App() {
       setTravelAnim({ route, seconds, key: Date.now() + Math.random() })
     })
   }
+  function endTravelNow() {
+    if (!travelAnim) return
+    travelDone()
+  }
   function travelDone() {
     setTravelAnim(null)
     setFrozenRoute(null)
@@ -1178,7 +1182,7 @@ export default function App() {
           ['chat', '對話紀錄'], ['world', '寒港']].map(([id, label]) => (
           <button key={id} type="button"
             className={tab === id ? 'tab active' : 'tab'}
-            onClick={() => setTab(id)}>{label}</button>
+            onClick={() => { endTravelNow(); setTab(id) }}>{label}</button>
         ))}
       </nav>
 
@@ -1201,7 +1205,7 @@ export default function App() {
               {actionTypes.map((t) => (
                 <button key={t} type="button"
                   className={actionType === t ? 'tab active' : 'tab'}
-                  onClick={() => { setActionType(t); setPlace(''); setPlacePos(null); setFrozenRoute(null) }}>{t}</button>
+                  onClick={() => { endTravelNow(); setActionType(t); setPlace(''); setPlacePos(null); setFrozenRoute(null) }}>{t}</button>
               ))}
             </div>
             <p className="fineprint">
