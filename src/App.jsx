@@ -830,6 +830,40 @@ export default function App() {
           + (['社交', '探索', '工作'].includes(actionType)
             && shownRoute && !shownRoute.loading && !shownRoute.error ? shownRoute.travel : 0)
         : 0
+  const [returnInfo, setReturnInfo] = useState(null)
+  const returnCacheRef = React.useRef({})
+  const destPos = ['社交', '探索', '搵工', '工作'].includes(actionType) ? routeTo : null
+  const destIsHome = !!(destPos && player?.homePos
+    && Math.abs(destPos.lat - player.homePos.lat) < 0.0005
+    && Math.abs(destPos.lng - player.homePos.lng) < 0.0005)
+  const returnKey = destPos && !destIsHome && player?.homePos
+    ? `${destPos.lat},${destPos.lng}|${player.homePos.lat},${player.homePos.lng}` : ''
+  useEffect(() => {
+    if (!returnKey) { setReturnInfo(null); return }
+    if (returnCacheRef.current[returnKey] != null) {
+      setReturnInfo({ key: returnKey, cost: returnCacheRef.current[returnKey] })
+      return
+    }
+    let cancelled = false
+    routeBetween(destPos, player.homePos)
+      .then((res) => {
+        if (cancelled) return
+        const cost = res ? transportCost(player, res.totalDist) : 0
+        returnCacheRef.current[returnKey] = cost
+        setReturnInfo({ key: returnKey, cost })
+      })
+      .catch(() => { if (!cancelled) setReturnInfo({ key: returnKey, cost: 0 }) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [returnKey])
+  const returnCost = returnInfo && returnInfo.key === returnKey ? returnInfo.cost : 0
+  const travelToDest = ['社交', '探索', '工作', '搵工'].includes(actionType)
+    && shownRoute && !shownRoute.loading && !shownRoute.error ? shownRoute.travel : 0
+  const requiredSpirit = actionType === '搬屋' ? previewCost
+    : (ACTION_COSTS[actionType] ? actionCost(player, actionType) : 0)
+      + (actionType === '工作' && commuted ? 0 : travelToDest) + returnCost
+  const spiritShort = !!player && !!destPos && !destIsHome
+    && spiritOf(player) < requiredSpirit
   function routeLine(prefix) {
     if (!routeTo) return <p className="fineprint">撳地圖揀地點之後，會顯示路程同交通精神。</p>
     if (!shownRoute || shownRoute.loading) return <p className="fineprint">計緊路程…</p>
@@ -1311,7 +1345,7 @@ export default function App() {
       </header>
 
       <nav className="tabs main-tabs">
-        {[['feed', '動態'], ['me', '我'], ['party', '同伴'],
+        {[['feed', '行動'], ['me', '我'], ['party', '同伴'],
           ['chat', '對話紀錄'], ['world', '筆記']].map(([id, label]) => (
           <button key={id} type="button"
             className={tab === id ? 'tab active' : 'tab'}
@@ -1321,7 +1355,7 @@ export default function App() {
 
       {tab === 'feed' && (
         <section>
-          <form className="card form" onSubmit={submitAction}>
+          <form className="card form action-card" onSubmit={submitAction}>
             <h2>行動</h2>
             <div className="tabs">
               {actionTypes.map((t) => (
@@ -1332,23 +1366,28 @@ export default function App() {
             </div>
             <div className="check-row">
               <strong>⚡ 精神 {spiritOf(player)}/{spiritMax(player)}</strong>
-              <span className="fineprint">每晚自動2am瞓覺，恢復 75 精神，返屋企翌日5:30起身。瞓覺期間不能進行任何活動。</span>
+              <span className="fineprint">每晚自動2am返屋企瞓覺，恢復 75 精神，翌日5:30起身。瞓覺期間不能進行任何活動。</span>
             </div>
             <div className="stamina-bar">
+              <div className="stamina-reserve" style={{
+                width: `${Math.max(0, Math.min(100, Math.min(returnCost, spiritOf(player)) / spiritMax(player) * 100))}%`,
+              }} />
               <div className="stamina-fill" style={{
-                width: `${Math.max(0, Math.min(100, (spiritOf(player) - Math.min(previewCost, spiritOf(player))) / spiritMax(player) * 100))}%`,
+                width: `${Math.max(0, Math.min(100, (spiritOf(player) - Math.min(returnCost + previewCost, spiritOf(player))) / spiritMax(player) * 100))}%`,
               }} />
               <div className="stamina-preview" style={{
-                width: `${Math.max(0, Math.min(100, Math.min(previewCost, spiritOf(player)) / spiritMax(player) * 100))}%`,
+                width: `${Math.max(0, Math.min(100, Math.min(previewCost, Math.max(0, spiritOf(player) - returnCost)) / spiritMax(player) * 100))}%`,
               }} />
             </div>
             {actionError && <p className="error">{actionError}</p>}
+            {spiritShort && <p className="error">精神唔夠（包括返屋企路程）</p>}
             <p className="fineprint">
               {actionType === '搬屋'
                 ? '搬屋需要 5 次交通嘅精神，按路程長度計'
                 : ['工作', '社交', '探索'].includes(actionType)
                   ? `${actionType}需要 ${actionCost(player, actionType)} 精神，交通另計（按路程長度）`
                   : `${actionType}需要 ${actionCost(player, actionType)} 精神`}
+              {returnCost > 0 && `，另預留返屋企交通 ${returnCost} 精神`}
               {['交易', '對話'].includes(actionType)
                 && ` · 今日交易＋對話已用 ${player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/5 次`}
             </p>
@@ -1383,7 +1422,7 @@ export default function App() {
                   && Date.now() < player.quitCooldownUntil && (
                   <p className="error">你啱啱辭工，未來兩日唔可以搵新工。等冷靜期過咗先再嚟。</p>
                 )}
-                <button type="submit" className="primary" disabled={busy}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : '提交搵工'}</button>
+                <button type="submit" className="primary" disabled={busy || spiritShort}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : '提交搵工'}</button>
               </>
             )}
             {['社交', '探索', '搬屋'].includes(actionType) && (<>
@@ -1430,7 +1469,7 @@ export default function App() {
                 ) : !(commuted && player.currentPos && player.workPos && Math.abs(player.currentPos.lat - player.workPos.lat) < 0.0005 && Math.abs(player.currentPos.lng - player.workPos.lng) < 0.0005) && !workState ? (
                   <>
                     <p>先返公司，先可以開工。</p>
-                    <button type="button" className="primary" onClick={goToWork} disabled={busy}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : '返公司'}</button>
+                    <button type="button" className="primary" onClick={goToWork} disabled={busy || spiritShort}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : '返公司'}</button>
                   </>
                 ) : !workState ? (
                   <>
@@ -1442,7 +1481,7 @@ export default function App() {
                           ? '今日嘅工作：睇人。門口會有人嚟，係客、係線、定係探子，你話事。'
                           : `今日喺${player.jobLabel}開工。點做，由你決定。`}
                       基本日薪 ${ { saltfarm: 30, shiu: 80, lau: 70, wut: 60, cheung: 70, melexia: 100, other: 40 }[player.job] || 40 }。</p>
-                    <button type="button" className="primary" onClick={startWork}>開工</button>
+                    <button type="button" className="primary" onClick={startWork} disabled={spiritShort}>開工</button>
                   </>
                 ) : workState.result ? (
                   <p>{workState.result.text}<br />
@@ -1504,7 +1543,7 @@ export default function App() {
                     placeholder="寫低你嘅行動，GM 會回覆結果"
                     onChange={(e) => setActionText(e.target.value)} />
                 </label>
-                <button type="submit" className="primary" disabled={busy}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : `提交${actionType}`}</button>
+                <button type="submit" className="primary" disabled={busy || spiritShort}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : `提交${actionType}`}</button>
               </>
             )}
           </form>
