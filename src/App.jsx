@@ -306,7 +306,7 @@ function HomeMap({ homePos, onPick }) {
       window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors', maxZoom: 18,
       }).addTo(map)
-      if (!readOnly) map.on('click', async (e) => {
+      map.on('click', async (e) => {
         setMsg('搵緊最近嘅路…')
         try {
           const snapped = await snapToRoad(e.latlng.lat, e.latlng.lng)
