@@ -1382,7 +1382,7 @@ export default function App() {
       </header>
 
       <nav className="tabs main-tabs">
-        {[['feed', '行動'], ['me', '我'], ['party', '同伴'],
+        {[['feed', '行動'], ['me', '我'],
           ['chat', '對話紀錄'], ['world', '筆記']].map(([id, label]) => (
           <button key={id} type="button"
             className={tab === id ? 'tab active' : 'tab'}
@@ -1735,29 +1735,6 @@ export default function App() {
                   ))}
                 </ul>
               )}
-            </div>
-          ))}
-        </section>
-      )}
-
-      {tab === 'party' && (
-        <section className="card">
-          <h2>主要聯絡人</h2>
-          <p className="fineprint">你工作上嘅人，同埋同你做咗朋友嘅其他玩家。</p>
-          {mainContacts.length === 0 && <p>未有主要聯絡人 — 先去搵工，或者識多啲人。</p>}
-          {mainContacts.map((c) => (
-            <div key={c.name} className="contact-row">
-              <strong>{c.name}</strong><span>{c.role}</span>
-              <span className="fineprint">最後見到：{c.lastSeen || '—'}</span>
-            </div>
-          ))}
-          <h2>其他聯絡人</h2>
-          <p className="fineprint">以前堂口嘅人、舊朋友、萍水相逢嘅人。</p>
-          {otherContacts.length === 0 && <p>未有其他聯絡人。</p>}
-          {otherContacts.map((c) => (
-            <div key={c.name} className="contact-row">
-              <strong>{c.name}</strong><span>{c.role}</span>
-              <span className="fineprint">最後見到：{c.lastSeen || '—'}</span>
             </div>
           ))}
         </section>
