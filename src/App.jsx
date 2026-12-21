@@ -211,7 +211,7 @@ function emojiMarker(map, pos, emoji, label) {
     icon: window.L.divIcon({ className: 'home-marker', html: emoji, iconSize: [24, 24], iconAnchor: [12, 12] }),
   }).addTo(map).bindTooltip(label)
 }
-function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, readOnly, labelOnTop, route, routeColor, hideLabel }) {
+function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, readOnly, labelOnTop, route, routeColor, hideLabel, animate, onAnimationDone }) {
   const ref = React.useRef(null)
   const mapRef = React.useRef(null)
   const markerRef = React.useRef(null)
@@ -246,6 +246,59 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, markerEmoji, re
   React.useEffect(() => {
     if (mapRef.current && window.L) drawRoute(mapRef.current)
   }, [route, routeColor])
+  const animDoneRef = React.useRef(null)
+  animDoneRef.current = onAnimationDone
+  React.useEffect(() => {
+    if (!animate || !animate.route || !animate.route.flatPolyline
+      || animate.route.flatPolyline.length < 4 || !(animate.seconds > 0)) return
+    let raf = null
+    let marker = null
+    let cancelled = false
+    function start() {
+      if (cancelled) return
+      const map = mapRef.current
+      if (!map || !window.L) { raf = requestAnimationFrame(start); return }
+      const pts = []
+      for (let i = 0; i < animate.route.flatPolyline.length; i += 2) {
+        pts.push([animate.route.flatPolyline[i], animate.route.flatPolyline[i + 1]])
+      }
+      const cum = [0]
+      for (let i = 1; i < pts.length; i++) {
+        const dy = (pts[i][0] - pts[i - 1][0]) * 111132.95
+        const dx = (pts[i][1] - pts[i - 1][1]) * 111132.95 * Math.cos(22.35 * Math.PI / 180)
+        cum.push(cum[i - 1] + Math.hypot(dx, dy))
+      }
+      const total = cum[cum.length - 1] || 1
+      try { map.fitBounds(pts, { padding: [30, 30] }) } catch { /* ignore */ }
+      marker = emojiMarker(map, { lat: pts[0][0], lng: pts[0][1] }, '🙂', '交通中')
+      const t0 = performance.now()
+      const duration = animate.seconds * 1000
+      function frame(now) {
+        if (cancelled) return
+        const t = Math.min(1, (now - t0) / duration)
+        const target = t * total
+        let i = 1
+        while (i < cum.length - 1 && cum[i] < target) i++
+        const segLen = (cum[i] - cum[i - 1]) || 1
+        const f = Math.max(0, Math.min(1, (target - cum[i - 1]) / segLen))
+        const lat = pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * f
+        const lng = pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * f
+        if (marker) marker.setLatLng([lat, lng])
+        if (t < 1) raf = requestAnimationFrame(frame)
+        else {
+          if (marker) marker.remove()
+          if (animDoneRef.current) animDoneRef.current()
+        }
+      }
+      raf = requestAnimationFrame(frame)
+    }
+    start()
+    return () => {
+      cancelled = true
+      if (raf) cancelAnimationFrame(raf)
+      if (marker) marker.remove()
+    }
+  }, [animate?.key])
   React.useEffect(() => {
     let cancelled = false
     function init() {
@@ -438,6 +491,25 @@ export default function App() {
   const [workState, setWorkState] = useState(null)
   const [routeInfo, setRouteInfo] = useState(null)
   const [commuted, setCommuted] = useState(false)
+  const [travelAnim, setTravelAnim] = useState(null)
+  const travelResolveRef = React.useRef(null)
+  function playTravel(route, seconds) {
+    if (!route || !route.flatPolyline || route.flatPolyline.length < 4 || !(seconds > 0)) {
+      return Promise.resolve()
+    }
+    return new Promise((resolve) => {
+      travelResolveRef.current = resolve
+      setTravelAnim({ route, seconds, key: Date.now() + Math.random() })
+    })
+  }
+  function travelDone() {
+    setTravelAnim(null)
+    if (travelResolveRef.current) {
+      const resolve = travelResolveRef.current
+      travelResolveRef.current = null
+      resolve()
+    }
+  }
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)) } catch { /* ignore */ }
@@ -607,8 +679,8 @@ export default function App() {
       try {
         route = await routeBetween(fromPos, placePos)
       } catch { route = null }
-      setBusy(false)
       if (!route) {
+        setBusy(false)
         setActionError('搵唔到去嗰度嘅路，冇扣精神。換個地點再試。')
         return
       }
@@ -616,8 +688,27 @@ export default function App() {
       cost = actionType === '搬屋' ? travel * 5 : cost + travel
     }
     if (spiritOf(player) < cost) {
+      setBusy(false)
       setActionError(`精神唔夠（需要 ${cost}，你得返 ${spiritOf(player)}）。瞓一覺聽日會恢復。`)
       return
+    }
+    if (['社交', '探索'].includes(actionType)) {
+      await playTravel(route, travel)
+      setBusy(false)
+    }
+    if (actionType === '搬屋') setBusy(false)
+    if (actionType === '搵工' && officePos && player.homePos) {
+      let jobRoute = shownRoute && !shownRoute.loading && !shownRoute.error
+        ? shownRoute : null
+      if (!jobRoute) {
+        setBusy(true)
+        try { jobRoute = await routeBetween(player.homePos, officePos) } catch { jobRoute = null }
+      }
+      if (jobRoute) {
+        setBusy(true)
+        await playTravel(jobRoute, transportCost(player, jobRoute.totalDist))
+      }
+      setBusy(false)
     }
     const now = new Date()
     let text = actionText.trim()
@@ -631,7 +722,7 @@ export default function App() {
         : /Melexia|尖沙咀/i.test(jobOther) ? 'melexia' : 'other'
       const label = jobChoice === 'saltfarm' ? '官堂鹽田'
         : `${jobOther.trim() || '其他'}${place ? `（${place}）` : ''}`
-      jobUpdate = { job: detected, jobLabel: label, workPos: jobChoice === 'saltfarm' ? { lat: 22.312, lng: 114.226 } : placePos }
+      jobUpdate = { job: detected, jobLabel: label, workPos: jobChoice === 'saltfarm' ? { lat: 22.312, lng: 114.226 } : placePos, currentPos: officePos || player.currentPos }
       text = text || `我決定去${label}做嘢。`
     }
     if (['社交', '探索'].includes(actionType)) {
@@ -850,6 +941,9 @@ export default function App() {
       return
     }
     setActionError('')
+    setBusy(true)
+    await playTravel(route, travel)
+    setBusy(false)
     const now = new Date()
     const entry = {
       id: `c-${now.getTime()}`, author: player.name, type: '交通',
@@ -1074,7 +1168,7 @@ export default function App() {
                 {jobChoice === 'saltfarm' ? (
                   <>
                     <p className="fineprint">工作地點：駱駝漆大廈第二座（鹽倉）</p>
-                    <PinMap value="官堂（駱駝漆大廈第二座）" onChange={() => {}} homePos={player.homePos} workPos={{ lat: 22.312, lng: 114.226 }} currentPos={player.currentPos} readOnly labelOnTop route={shownRoute} routeColor="#2563eb" />
+                    <PinMap value="官堂（駱駝漆大廈第二座）" onChange={() => {}} homePos={player.homePos} workPos={{ lat: 22.312, lng: 114.226 }} currentPos={player.currentPos} readOnly labelOnTop route={shownRoute} routeColor="#2563eb" animate={travelAnim} onAnimationDone={travelDone} />
                     {routeLine('屋企去公司：')}
                   </>
                 ) : (
@@ -1085,7 +1179,7 @@ export default function App() {
                         onChange={(e) => setJobOther(e.target.value)} />
                     </label>
                     <p className="fineprint">喺邊度做？撳地圖揀地點。</p>
-                    <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} markerEmoji="🏢" labelOnTop route={shownRoute} routeColor="#2563eb" />
+                    <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} markerEmoji="🏢" labelOnTop route={shownRoute} routeColor="#2563eb" animate={travelAnim} onAnimationDone={travelDone} />
                     {routeLine('屋企去公司：')}
                   </>
                 )}
@@ -1093,11 +1187,11 @@ export default function App() {
                   && Date.now() < player.quitCooldownUntil && (
                   <p className="error">你啱啱辭工，未來兩日唔可以搵新工。等冷靜期過咗先再嚟。</p>
                 )}
-                <button type="submit" className="primary" disabled={busy}>{busy ? '計緊路程…' : '提交搵工'}</button>
+                <button type="submit" className="primary" disabled={busy}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : '提交搵工'}</button>
               </>
             )}
             {['社交', '探索', '搬屋'].includes(actionType) && (<>
-              <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} key={actionType} markerEmoji={actionType === '社交' ? '🎉' : actionType === '探索' ? '🔍' : '📦'} route={shownRoute} routeColor={actionType === '社交' ? '#dc2626' : '#16a34a'} />
+              <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} key={actionType} markerEmoji={actionType === '社交' ? '🎉' : actionType === '探索' ? '🔍' : '📦'} route={shownRoute} routeColor={actionType === '社交' ? '#dc2626' : '#16a34a'} animate={travelAnim} onAnimationDone={travelDone} />
               {['社交', '探索'].includes(actionType) && routeLine('')}
             </>)}
             {(actionType === '交易' || actionType === '對話') && (
@@ -1133,14 +1227,14 @@ export default function App() {
                     }}>辭工</button>
                   <span className="fineprint">警告：辭工之後，未來兩日唔可以搵新工。</span>
                 </div>
-                <PinMap value={player.jobLabel} onChange={() => {}} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} readOnly hideLabel route={shownRoute} routeColor="#2563eb" />
+                <PinMap value={player.jobLabel} onChange={() => {}} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} readOnly hideLabel route={shownRoute} routeColor="#2563eb" animate={travelAnim} onAnimationDone={travelDone} />
                 {routeLine('去公司：')}
                 {player.lastWorkDate === formatDate(today) && !workState?.result ? (
                   <p>今日已經做完工，人工已出。聽日再嚟。</p>
                 ) : !(commuted && player.currentPos && player.workPos && Math.abs(player.currentPos.lat - player.workPos.lat) < 0.0005 && Math.abs(player.currentPos.lng - player.workPos.lng) < 0.0005) && !workState ? (
                   <>
                     <p>先返公司，先可以開工。</p>
-                    <button type="button" className="primary" onClick={goToWork} disabled={busy}>{busy ? '計緊路程…' : '返公司'}</button>
+                    <button type="button" className="primary" onClick={goToWork} disabled={busy}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : '返公司'}</button>
                   </>
                 ) : !workState ? (
                   <>
@@ -1214,7 +1308,7 @@ export default function App() {
                     placeholder="寫低你嘅行動，GM 會回覆結果"
                     onChange={(e) => setActionText(e.target.value)} />
                 </label>
-                <button type="submit" className="primary" disabled={busy}>{busy ? '計緊路程…' : `提交${actionType}`}</button>
+                <button type="submit" className="primary" disabled={busy}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : `提交${actionType}`}</button>
               </>
             )}
           </form>
