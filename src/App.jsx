@@ -1345,13 +1345,25 @@ export default function App() {
       text = text || `我搬咗去${place}住。`
       text += `（舊屋新屋來回搬 5 次，單程 ${routeKm(route.totalDist)}，精神 -${cost}）`
     }
+    const ACTION_SKILLS = {
+      '搵工': '遊說 Persuasion', '社交': '洞悉 Insight', '探索': '察覺 Perception',
+    }
+    const skillName = ACTION_SKILLS[actionType]
+    const skillAbility = skillName
+      ? SKILLS.find(([n]) => n === skillName)[1] : null
+    const roll = 1 + Math.floor(Math.random() * 20)
+    const bonus = skillAbility
+      ? modifier(player.stats[skillAbility])
+        + (player.proficient?.includes(skillName) ? 2 : 0)
+      : 0
     const entry = {
       id: `a-${now.getTime()}`, author: player.name, type: actionType, category: 'green', sub: actionType,
       place, contact, text,
+      dice: { roll, skill: skillName || null, bonus, total: roll + bonus },
       budget: ['社交', '探索'].includes(actionType) ? Math.min(budget, player.money || 0) : null,
       pendingDm: ['社交', '探索'].includes(actionType)
         || (actionType === '搵工' && jobChoice !== 'saltfarm'),
-      at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
+      at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`,
     }
     const posUpdate = ['社交', '探索'].includes(actionType) && placePos
       ? { currentPos: placePos }
@@ -1773,6 +1785,14 @@ export default function App() {
             {f.contact ? ` · 同${f.contact}` : ''} · {f.at}</span>
         </header>
         <p>{f.text}</p>
+        {f.dice && (
+          <p className="fineprint">
+            🎲 d20 = {f.dice.roll}
+            {f.dice.skill ? `（${f.dice.skill} ${fmtMod(f.dice.bonus)}）` : ''}
+            {' '}= <strong>{f.dice.total}</strong>
+            {f.dice.roll === 20 ? '（大成功！）' : f.dice.roll === 1 ? '（大失敗…）' : ''}
+          </p>
+        )}
         {pending && <p className="pending-dm">待DM裁決</p>}
       </article>
     )
