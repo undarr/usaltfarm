@@ -138,3 +138,6 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .modal-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
 
 .req { color: #e5484d; font-weight: 700; }
+
+.quit-item { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.quit-item select { width: auto; }
