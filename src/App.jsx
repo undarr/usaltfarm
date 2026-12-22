@@ -195,28 +195,76 @@ async function api(body) {
   return res.json()
 }
 function splitPlayer(player) {
+  const p = player || {}
   const secret = {}
-  const state = {}
-  Object.entries(player || {}).forEach(([k, v]) => {
-    if (k === 'pin') return
-    if (SECRET_FIELDS.includes(k)) secret[k] = v
-    else state[k] = v
-  })
+  SECRET_FIELDS.forEach((k) => { if (p[k] !== undefined) secret[k] = p[k] })
+  const state = {
+    positions: {
+      home: p.home, homePos: p.homePos, currentPos: p.currentPos,
+      workPos: p.workPos, job: p.job, jobLabel: p.jobLabel,
+    },
+    stats: {
+      abilities: p.stats, hp: p.hp, hpMax: p.hpMax, money: p.money,
+      lastSleepDate: p.lastSleepDate, spirit: p.spirit, spiritMax: p.spiritMax,
+    },
+    inventory: p.inventory || [],
+    extra: {
+      contacts: p.contacts || [], registeredAt: p.registeredAt,
+      talkTradeDate: p.talkTradeDate, talkTradeCount: p.talkTradeCount,
+      lastWorkDate: p.lastWorkDate, quitCooldownUntil: p.quitCooldownUntil,
+      goalUpdatedAt: p.goalUpdatedAt, lifeEventsUpdatedAt: p.lifeEventsUpdatedAt,
+      offLimitsUpdatedAt: p.offLimitsUpdatedAt, nameUpdatedAt: p.nameUpdatedAt,
+      goalUpdatedTs: p.goalUpdatedTs, lifeEventsUpdatedTs: p.lifeEventsUpdatedTs,
+      offLimitsUpdatedTs: p.offLimitsUpdatedTs, nameUpdatedTs: p.nameUpdatedTs,
+    },
+  }
   return { secret, state }
 }
-function mergeFeed(local, server) {
+function extractNotes(player) {
+  const mine = (player?.myNotes || []).map((n) => ({
+    id: n.id, title: n.title, noteType: 'mine', body: n.body, date: n.date,
+  }))
+  const pins = (player?.mapPins || []).map((n) => ({
+    id: n.id, title: n.title, noteType: 'pin', body: n.body, date: n.date,
+    lat: n.pos?.lat, lng: n.pos?.lng,
+  }))
+  return [...mine, ...pins]
+}
+function applyNotes(player, notes) {
+  if (!Array.isArray(notes)) return player
+  const mine = notes.filter((n) => n.noteType === 'mine')
+    .map((n) => ({ id: n.id, title: n.title, body: n.body, date: n.date }))
+  const game = notes.filter((n) => n.noteType === 'game')
+    .map((n) => ({ id: n.id, from: 'DM', title: n.title, body: n.body, date: n.date }))
+  const pins = notes.filter((n) => n.noteType === 'pin')
+    .map((n) => ({ id: n.id, title: n.title, body: n.body, date: n.date,
+      pos: { lat: n.lat, lng: n.lng } }))
+  return { ...player, myNotes: mine,
+    gameNotes: game.length ? game : SEED_GAME_NOTES, mapPins: pins }
+}
+function playerFromServer(state, secret, name, notes) {
+  const stats = state?.stats || {}
+  const player = {
+    ...(state?.positions || {}), ...(state?.extra || {}),
+    name, stats: stats.abilities || {}, hp: stats.hp, hpMax: stats.hpMax,
+    money: stats.money, lastSleepDate: stats.lastSleepDate,
+    spirit: stats.spirit, spiritMax: stats.spiritMax,
+    inventory: state?.inventory || [], ...secret,
+  }
+  return applyNotes(migratePlayer(player), notes)
+}
+function mergeChats(local, server) {
   const byId = new Map()
-  ;(server || []).forEach((f) => byId.set(f.id, f.jobOffer
-    ? { ...f, job: f.jobOffer.job, jobLabel: f.jobOffer.jobLabel, workPos: f.jobOffer.workPos }
-    : f))
+  ;(server || []).forEach((c) => byId.set(c.messageId, c))
   const merged = [...byId.values()]
-  ;(local || []).forEach((f) => { if (!byId.has(f.id)) merged.push(f) })
+  ;(local || []).forEach((c) => { if (!byId.has(c.messageId)) merged.push(c) })
   return merged
 }
-function snapshotOf(player, feed) {
+function snapshotOf(player, feed, chats) {
   return JSON.stringify({
     player,
     feed: (feed || []).map(({ seq, createdAt, dice, ...rest }) => rest),
+    chats: (chats || []).map(({ createdAt, ...rest }) => rest),
   })
 }
 function Radar({ stats }) {
@@ -800,7 +848,7 @@ export default function App() {
   async function doSave() {
     const st = stateRef.current
     if (!st.loggedIn || !st.session || !st.player || syncingRef.current) return
-    const snap = snapshotOf(st.player, st.feed)
+    const snap = snapshotOf(st.player, st.feed, st.chats)
     if (snap === lastSyncedRef.current) return
     syncingRef.current = true
     try {
@@ -809,15 +857,17 @@ export default function App() {
         action: 'save', name: st.session.name, pin: st.session.pin,
         version: st.session.version, state: playerState, secret,
         feed: st.feed.filter((f) => !f.seq), sinceSeq: 0,
+        notes: extractNotes(st.player),
+        chats: (st.chats || []).filter((c) => !c.createdAt),
       })
       if (!data.ok) {
         if (data.error === 'version conflict') {
           setSyncMsg('資料版本衝突，已重新載入後端版本。')
           const relogin = await api({ action: 'login', name: st.session.name, pin: st.session.pin })
           if (relogin.ok) {
-            const player = migratePlayer({ ...relogin.state, ...relogin.secret, name: st.session.name })
-            lastSyncedRef.current = snapshotOf(player, relogin.feed)
-            setState((s) => ({ ...s, player, feed: relogin.feed,
+            const player = playerFromServer(relogin.state, relogin.secret, st.session.name, relogin.notes)
+            lastSyncedRef.current = snapshotOf(player, relogin.feed, relogin.chats)
+            setState((s) => ({ ...s, player, feed: relogin.feed, chats: relogin.chats,
               session: { ...s.session, version: relogin.version } }))
           }
         } else {
@@ -827,8 +877,11 @@ export default function App() {
       }
       setSyncMsg('')
       const merged = mergeFeed(stateRef.current.feed, data.feed)
-      lastSyncedRef.current = snapshotOf(stateRef.current.player, merged)
-      setState((s) => ({ ...s, feed: merged,
+      const mergedChats = mergeChats(stateRef.current.chats, data.chats)
+      const player = applyNotes(
+        { ...stateRef.current.player, proficient: data.proficient || [] }, data.notes)
+      lastSyncedRef.current = snapshotOf(player, merged, mergedChats)
+      setState((s) => ({ ...s, player, feed: merged, chats: mergedChats,
         session: s.session ? { ...s.session, version: data.version } : s.session }))
     } catch {
       setSyncMsg('同步失敗：連唔到後端，稍後會再試。')
@@ -847,14 +900,18 @@ export default function App() {
     const timer = setInterval(async () => {
       const st = stateRef.current
       if (!st.loggedIn || !st.session) return
-      if (snapshotOf(st.player, st.feed) !== lastSyncedRef.current) { doSave(); return }
+      if (snapshotOf(st.player, st.feed, st.chats) !== lastSyncedRef.current) { doSave(); return }
       try {
         const data = await api({ action: 'feed', name: st.session.name, pin: st.session.pin, sinceSeq: 0 })
         if (!data.ok) return
         const merged = mergeFeed(st.feed, data.feed)
-        if (snapshotOf(st.player, merged) !== snapshotOf(st.player, st.feed)) {
-          lastSyncedRef.current = snapshotOf(st.player, merged)
-          setState((s) => ({ ...s, feed: merged }))
+        const mergedChats = mergeChats(st.chats, data.chats)
+        const player = applyNotes(
+          { ...st.player, proficient: data.proficient || [] }, data.notes)
+        if (snapshotOf(player, merged, mergedChats)
+          !== snapshotOf(st.player, st.feed, st.chats)) {
+          lastSyncedRef.current = snapshotOf(player, merged, mergedChats)
+          setState((s) => ({ ...s, player, feed: merged, chats: mergedChats }))
         }
       } catch { /* poll again later */ }
     }, 30000)
@@ -953,6 +1010,7 @@ export default function App() {
       const data = await api({
         action: 'register', name: player.name, pin: form.pin.trim(),
         secret, state: playerState, feed: [welcomeEntry, lifeEntry],
+        notes: extractNotes(player), chats: [],
       })
       if (!data.ok) {
         setLoginError(data.error === 'name taken'
@@ -960,9 +1018,10 @@ export default function App() {
           : `登記失敗：${data.error}`)
         return
       }
-      lastSyncedRef.current = snapshotOf(player, data.feed)
+      const savedPlayer = applyNotes(player, data.notes)
+      lastSyncedRef.current = snapshotOf(savedPlayer, data.feed, data.chats)
       setState((s) => ({
-        ...s, loggedIn: true, player, feed: data.feed,
+        ...s, loggedIn: true, player: savedPlayer, feed: data.feed, chats: data.chats,
         session: { name: player.name, pin: form.pin.trim(), version: data.version },
       }))
     } catch {
@@ -987,10 +1046,10 @@ export default function App() {
           : '名稱或 GAME PIN 唔啱。')
         return
       }
-      const player = migratePlayer({ ...data.state, ...data.secret, name })
-      lastSyncedRef.current = snapshotOf(player, data.feed)
+      const player = playerFromServer(data.state, data.secret, name, data.notes)
+      lastSyncedRef.current = snapshotOf(player, data.feed, data.chats)
       setState((s) => ({
-        ...s, loggedIn: true, player, feed: data.feed,
+        ...s, loggedIn: true, player, feed: data.feed, chats: data.chats,
         session: { name, pin, version: data.version },
       }))
     } catch {
@@ -1196,8 +1255,16 @@ export default function App() {
         ? { home: place, homePos: placePos, currentPos: placePos } : {}
     const talkUpdate = ['交易', '對話'].includes(actionType)
       ? { talkTradeDate: todayStr, talkTradeCount: talkTradeCount + 1 } : {}
+    const chatMessage = ['對話', '交易'].includes(actionType) && contact ? {
+      messageId: entry.id,
+      chatId: `private:${[player.name, contact].sort().join('|')}`,
+      groupName: '', allMembers: [player.name, contact],
+      currentMembers: [player.name, contact],
+      speaker: player.name, message: text, respondTo: '', time: entry.at,
+    } : null
     setState((s) => ({
       ...s,
+      chats: chatMessage ? [...(s.chats || []), chatMessage] : (s.chats || []),
       player: { ...s.player, ...jobUpdate, ...posUpdate, ...talkUpdate,
         spirit: spiritOf(s.player) - cost, spiritMax: spiritMax(s.player), stamina: undefined },
       feed: [entry, ...s.feed.map((f) => (
@@ -1553,7 +1620,13 @@ export default function App() {
     setWorkState({ ...workState, result: { pay, text } })
   }
 
-  const chatLog = state.feed.filter((f) => f.type === '對話' || f.type === '交易')
+  const chatLog = (state.chats && state.chats.length)
+    ? state.chats.map((c) => ({
+      id: c.messageId, author: c.speaker, type: '對話', text: c.message,
+      at: c.time, groupName: c.groupName,
+      contact: c.groupName ? '' : (c.allMembers || []).find((m) => m !== player.name) || '',
+    }))
+    : state.feed.filter((f) => f.type === '對話' || f.type === '交易')
   const pendingReplies = state.feed
     .filter((f) => isPendingReply(f, player.name))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
@@ -1591,7 +1664,7 @@ export default function App() {
             setCommuted(false)
             skipSaveRef.current = true
             try { localStorage.clear() } catch { /* ignore */ }
-            setState({ player: null, loggedIn: false, feed: [], notes: [], session: null })
+            setState({ player: null, loggedIn: false, feed: [], notes: [], chats: [], session: null })
           }}>↺ 重置</button>
         <div>
           <h1>寒港官堂鹽田</h1>
@@ -2088,7 +2161,7 @@ export default function App() {
               <div className="chat-log">
                 {[...chatLog].reverse()
                   .filter((f) => chatSel.kind === 'group'
-                    ? (f.place === chatSel.name || f.type === '公告')
+                    ? (f.groupName === chatSel.name || f.place === chatSel.name || f.type === '公告')
                     : (f.contact === chatSel.name || f.author === chatSel.name))
                   .map((f) => (
                     <div key={f.id} className={f.author === player.name ? 'bubble mine' : 'bubble'}>
@@ -2098,7 +2171,7 @@ export default function App() {
                     </div>
                   ))}
                 {chatLog.filter((f) => chatSel.kind === 'group'
-                  ? (f.place === chatSel.name || f.type === '公告')
+                  ? (f.groupName === chatSel.name || f.place === chatSel.name || f.type === '公告')
                   : (f.contact === chatSel.name || f.author === chatSel.name)).length === 0
                   && <p>呢個對話未有訊息。</p>}
               </div>
