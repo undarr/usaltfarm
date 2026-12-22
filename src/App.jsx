@@ -669,6 +669,7 @@ export default function App() {
   const [place, setPlace] = useState('')
   const [placePos, setPlacePos] = useState(null)
   const [contact, setContact] = useState('')
+  const [budget, setBudget] = useState(0)
   const [jobChoice, setJobChoice] = useState('saltfarm')
   const [jobOther, setJobOther] = useState('')
   const [authTab, setAuthTab] = useState('login')
@@ -1028,7 +1029,7 @@ export default function App() {
       text = text || `我決定去${label}做嘢。`
     }
     if (['社交', '探索'].includes(actionType)) {
-      text += `（路程 ${routeKm(route.totalDist)}，交通精神 -${travel}，合共 -${cost}）`
+      text += `（路程 ${routeKm(route.totalDist)}，交通精神 -${travel}，合共 -${cost}，預算金額 $${Math.min(budget, player.money || 0)}）`
     }
     if (actionType === '搬屋') {
       text = text || `我搬咗去${place}住。`
@@ -1037,6 +1038,7 @@ export default function App() {
     const entry = {
       id: `a-${now.getTime()}`, author: player.name, type: actionType, category: 'green', sub: actionType,
       place, contact, text,
+      budget: ['社交', '探索'].includes(actionType) ? Math.min(budget, player.money || 0) : null,
       at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
     }
     const posUpdate = ['社交', '探索'].includes(actionType) && placePos
@@ -1056,6 +1058,7 @@ export default function App() {
       ))],
     }))
     setActionText('')
+    setBudget(0)
     if (actionType === '搵工') setActionType('工作')
   }
   function updateField(field) {
@@ -1466,7 +1469,7 @@ export default function App() {
             <h2>行動</h2>
             <div className="tabs">
               {actionTypes.map((t) => (
-                <button key={t} type="button"
+                <button key={t} type="button" disabled={t === '搬屋'}
                   className={actionType === t ? 'tab active' : 'tab'}
                   onClick={() => { endTravelNow(); setActionType(t); setPlace(''); setPlacePos(null); setFrozenRoute(null) }}>{t}</button>
               ))}
@@ -1533,6 +1536,7 @@ export default function App() {
               </>
             )}
             {['社交', '探索', '搬屋'].includes(actionType) && (<>
+              {['社交', '探索'].includes(actionType) && <p className="field-label">去邊度？</p>}
               <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos); setFrozenRoute(null) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} key={actionType} markerEmoji={actionType === '社交' ? '🎉' : actionType === '探索' ? '🔍' : '📦'} selectedPos={placePos} route={shownRoute} routeColor={actionType === '社交' ? '#dc2626' : '#16a34a'} animate={travelAnim} onAnimationDone={travelDone} />
               {['社交', '探索'].includes(actionType) && routeLine('')}
             </>)}
@@ -1658,11 +1662,21 @@ export default function App() {
             {!['工作', '搵工'].includes(actionType) && (
               <>
                 <label>
-                  {actionType === '搬屋' ? '' : '你做咩？'}
+                  {actionType === '搬屋' ? ''
+                    : actionType === '社交' ? '做咩社交？'
+                    : actionType === '探索' ? '做咩探索？' : '你做咩？'}
                   <textarea value={actionText} rows={3}
                     placeholder="寫低你嘅行動，GM 會回覆結果"
                     onChange={(e) => setActionText(e.target.value)} />
                 </label>
+                {['社交', '探索'].includes(actionType) && (
+                  <label>
+                    預算金額 ${Math.min(budget, player.money || 0)} / ${player.money || 0}
+                    <input type="range" min="0" max={player.money || 0} step="1"
+                      value={Math.min(budget, player.money || 0)}
+                      onChange={(e) => setBudget(Number(e.target.value))} />
+                  </label>
+                )}
                 <button type="submit" className="primary" disabled={busy || spiritShort}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : `提交${actionType}`}</button>
               </>
             )}

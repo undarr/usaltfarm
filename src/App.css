@@ -19,6 +19,9 @@ input[type="checkbox"], input[type="radio"] {
   width: auto; flex: none; margin: 0; padding: 0;
   accent-color: var(--accent-strong);
 }
+input[type="range"] { padding: 0; border: none; background: none; accent-color: var(--accent-strong); }
+.tab:disabled { opacity: .35; cursor: not-allowed; }
+.field-label { margin: 0; font-weight: 600; }
 .primary {
   background: var(--accent-strong); color: #eafff8; border: none;
   border-radius: 8px; padding: 12px 20px; font-weight: 700;
