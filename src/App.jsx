@@ -1330,8 +1330,13 @@ export default function App() {
         : /Melexia|尖沙咀/i.test(jobOther) ? 'melexia' : 'other'
       const label = jobChoice === 'saltfarm' ? '官堂鹽田'
         : `${jobOther.trim() || '其他'}${place ? `（${place}）` : ''}`
-      jobUpdate = { job: detected, jobLabel: label, workPos: jobChoice === 'saltfarm' ? { lat: 22.312, lng: 114.226 } : placePos, currentPos: officePos || player.currentPos }
-      text = text || `我決定去${label}做嘢。`
+      if (jobChoice === 'saltfarm') {
+        jobUpdate = { job: detected, jobLabel: label, workPos: { lat: 22.312, lng: 114.226 }, currentPos: officePos || player.currentPos }
+        text = text || `我決定去${label}做嘢。`
+      } else {
+        jobUpdate = { currentPos: officePos || player.currentPos }
+        text = text || `我想去${label}搵工，等 GM 畀我揀。`
+      }
     }
     if (['社交', '探索'].includes(actionType)) {
       text += `（路程 ${routeKm(route.totalDist)}，交通精神 -${travel}，合共 -${cost}，預算金額 $${Math.min(budget, player.money || 0)}）`
@@ -1374,7 +1379,7 @@ export default function App() {
     }))
     setActionText('')
     setBudget(0)
-    if (actionType === '搵工') setActionType('工作')
+    if (actionType === '搵工' && jobChoice === 'saltfarm') setActionType('工作')
   }
   function updateField(field) {
     if (field === 'name' && !editText.trim()) return
