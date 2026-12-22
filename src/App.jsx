@@ -822,6 +822,8 @@ export default function App() {
   const [editPinTitle, setEditPinTitle] = useState('')
   const [editPinBody, setEditPinBody] = useState('')
   const [chatSel, setChatSel] = useState(null)
+  const [chatText, setChatText] = useState('')
+  const [confirmChat, setConfirmChat] = useState(null)
   const [workState, setWorkState] = useState(null)
   const [routeInfo, setRouteInfo] = useState(null)
   const [commuted, setCommuted] = useState(false)
@@ -1392,6 +1394,48 @@ export default function App() {
     setActionText('')
     setBudget(0)
     if (actionType === '搵工' && jobChoice === 'saltfarm') setActionType('工作')
+  }
+  function submitChat(type) {
+    const text = chatText.trim()
+    if (!text || !chatSel) return
+    const todayStr = formatDate(today)
+    const count = player.talkTradeDate === todayStr ? (player.talkTradeCount || 0) : 0
+    if (count >= 5) { setActionError('今日交易同對話已經用晒 5 次，聽日再嚟。'); return }
+    const cost = actionCost(player, type)
+    if (spiritOf(player) < cost) {
+      setActionError(`精神唔夠（需要 ${cost}，你得返 ${spiritOf(player)}）。瞓一覺聽日會恢復。`)
+      return
+    }
+    const now = new Date()
+    const at = `${todayStr} ${now.toTimeString().slice(0, 5)}`
+    const isGroup = chatSel.kind === 'group'
+    const entry = {
+      id: `a-${now.getTime()}`, author: player.name, type, category: 'green', sub: type,
+      place: isGroup ? chatSel.name : '', contact: isGroup ? '' : chatSel.name,
+      groupName: isGroup ? chatSel.name : '', text, dice: null, at,
+    }
+    const chatMessage = {
+      messageId: entry.id,
+      chatId: isGroup ? `group:${chatSel.name}` : `private:${[player.name, chatSel.name].sort().join('|')}`,
+      groupName: isGroup ? chatSel.name : '',
+      allMembers: isGroup ? [player.name] : [player.name, chatSel.name],
+      currentMembers: isGroup ? [player.name] : [player.name, chatSel.name],
+      speaker: player.name, message: text, respondTo: '', time: at,
+    }
+    setState((st) => ({
+      ...st,
+      chats: [...(st.chats || []), chatMessage],
+      player: { ...st.player, talkTradeDate: todayStr, talkTradeCount: count + 1,
+        spirit: spiritOf(st.player) - cost, spiritMax: spiritMax(st.player), stamina: undefined },
+      feed: [entry, ...st.feed.map((f) => (
+        isPendingReply(f, st.player.name) && f.type === type
+          && (f.author === chatSel.name || f.contact === chatSel.name)
+          ? { ...f, replied: true } : f
+      ))],
+    }))
+    setChatText('')
+    setConfirmChat(null)
+    setActionError('')
   }
   function updateField(field) {
     if (field === 'name' && !editText.trim()) return
@@ -2305,37 +2349,6 @@ export default function App() {
               {` · 今日交易＋對話已用 ${player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/5 次`}
             </p>
           </div>
-          <form className="form" onSubmit={submitAction}>
-            <div className="tabs">
-              {['交易', '對話'].map((t) => (
-                <button key={t} type="button"
-                  className={actionType === t ? 'tab active' : 'tab'}
-                  onClick={() => setActionType(t)}>{t}</button>
-              ))}
-            </div>
-            <label>
-              揀一位主要聯絡人
-              <select value={contact} required onChange={(e) => setContact(e.target.value)}>
-                <option value="">（未揀）</option>
-                {contact && !mainContacts.some((c) => c.name === contact) && (
-                  <option value={contact}>{contact}</option>
-                )}
-                {mainContacts.map((c) => (
-                  <option key={c.name} value={c.name}>{c.name}（{c.role}）</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              你做咩？
-              <textarea value={actionText} rows={3}
-                placeholder="寫低你嘅行動，GM 會回覆結果"
-                onChange={(e) => setActionText(e.target.value)} />
-            </label>
-            {actionError && <p className="error">{actionError}</p>}
-            <button type="submit" className="primary" disabled={busy}>
-              {`提交${['交易', '對話'].includes(actionType) ? actionType : '對話'}`}
-            </button>
-          </form>
           {!chatSel ? (
             <>
               <h3>私人訊息</h3>
@@ -2385,6 +2398,32 @@ export default function App() {
                   : (f.contact === chatSel.name || f.author === chatSel.name)).length === 0
                   && <p>呢個對話未有訊息。</p>}
               </div>
+              {actionError && <p className="error">{actionError}</p>}
+              <div className="chat-composer">
+                <textarea value={chatText} rows={2} placeholder="輸入訊息…"
+                  onChange={(e) => setChatText(e.target.value)} />
+                <button type="button" className="primary" disabled={!chatText.trim()}
+                  onClick={() => setConfirmChat('對話')}>對話</button>
+                <button type="button" className="ghost" disabled={!chatText.trim()}
+                  onClick={() => setConfirmChat('交易')}>交易</button>
+              </div>
+              {confirmChat && (
+                <div className="modal-backdrop" onClick={() => setConfirmChat(null)}>
+                  <div className="modal" onClick={(e) => e.stopPropagation()}>
+                    <h3>確認{confirmChat}</h3>
+                    <p>呢次{confirmChat}會用今日交易＋對話次數 1 次
+                      （已用 {player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/5），
+                      同埋 {actionCost(player, confirmChat)} 精神
+                      （你而家有 {spiritOf(player)}/{spiritMax(player)}）。</p>
+                    <div className="check-row">
+                      <button type="button" className="primary"
+                        onClick={() => submitChat(confirmChat)}>確認</button>
+                      <button type="button" className="ghost"
+                        onClick={() => setConfirmChat(null)}>取消</button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </>
           )}
         </section>
