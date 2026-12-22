@@ -974,17 +974,25 @@ export default function App() {
       inventory: st.player.inventory.map((i) => (i.id === item.id
         ? { ...i, place: i.place === 'home' ? 'self' : 'home' } : i)) } }))
   }
-  function itemPills() {
+  function itemPills(interactive) {
     return (
       <div className="pill-row">
-        {(player.inventory || []).map((item) => (
-          <button key={item.id} type="button"
-            className={`pill item-pill ${item.place === 'home' ? 'pill-home' : 'pill-self'}`}
-            title={item.place === 'home' ? '喺屋企，撳嚟帶身上' : '喺身上，撳嚟放返屋企'}
-            onClick={() => toggleItemPlace(item)}>
-            {item.name} · {fmtKg(item.weight)} · ${item.sellPrice}
-          </button>
-        ))}
+        {(player.inventory || []).map((item) => {
+          const cls = `pill item-pill ${item.place === 'home' ? 'pill-home' : 'pill-self'}`
+          const label = `${item.name} · ${fmtKg(item.weight)} · $${item.sellPrice}`
+          return interactive ? (
+            <button key={item.id} type="button" className={cls}
+              title={item.place === 'home' ? '喺屋企，撳嚟帶身上' : '喺身上，撳嚟放返屋企'}
+              onClick={() => toggleItemPlace(item)}>
+              {label}
+            </button>
+          ) : (
+            <span key={item.id} className={cls}
+              title={item.place === 'home' ? '喺屋企' : '喺身上'}>
+              {label}
+            </span>
+          )
+        })}
       </div>
     )
   }
@@ -994,7 +1002,7 @@ export default function App() {
       <div>
         <p className="field-label">帶咩去？（橙色 = 帶身上，綠色 = 留屋企）</p>
         {invMsg && <p className="error">{invMsg}</p>}
-        {itemPills()}
+        {itemPills(true)}
         <p className="fineprint">
           身上負重 {fmtKg(selfWeight(player))} / 上限 {fmtKg(carryLimit(player))}
         </p>
@@ -2167,9 +2175,8 @@ export default function App() {
             身上負重 {fmtKg(selfWeight(player))} / 上限 {fmtKg(carryLimit(player))}
             （上限 = 10 + (力量 {player.stats.STR} − 10) kg）
           </p>
-          <p className="fineprint">橙色 = 喺身上，綠色 = 喺屋企。撳粒 pill 可以搬嚟搬去。</p>
-          {invMsg && <p className="error">{invMsg}</p>}
-          {itemPills()}
+          <p className="fineprint">橙色 = 喺身上，綠色 = 喺屋企。返到屋企，喺行動頁面出發之前先可以揀帶咩。</p>
+          {itemPills(false)}
           <h3>登記資料</h3>
           <dl className="reg-list">
             <div><dt>真名</dt><dd>{player.realName || '（未填）'}</dd></div>
