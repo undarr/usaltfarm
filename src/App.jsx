@@ -765,11 +765,12 @@ export default function App() {
   const [loginForm, setLoginForm] = useState({ name: state.player?.name || '', pin: '' })
   const [loginError, setLoginError] = useState('')
   const [form, setForm] = useState({
-    name: '', pin: '', realName: '', gender: '男', referredBy: '',
+    name: '', pin: '', realName: '', gender: '', referredBy: '',
     whyJoined: '', joinedWhen: '', birthdate: '', home: '', skills: '',
     goal: '', lifeEvents: '', offLimits: '',
   })
   const [homePos, setHomePos] = useState(null)
+  const [validationMissing, setValidationMissing] = useState(null)
   const [editField, setEditField] = useState(null)
   const [editText, setEditText] = useState('')
   const [showHistory, setShowHistory] = useState(null)
@@ -848,31 +849,38 @@ export default function App() {
   async function doSave() {
     const st = stateRef.current
     if (!st.loggedIn || !st.session || !st.player || syncingRef.current) return
-    const snap = snapshotOf(st.player, st.feed, st.chats)
-    if (snap === lastSyncedRef.current) return
+    if (snapshotOf(st.player, st.feed, st.chats) === lastSyncedRef.current) return
     syncingRef.current = true
-    try {
-      const { secret, state: playerState } = splitPlayer(st.player)
-      const data = await api({
-        action: 'save', name: st.session.name, pin: st.session.pin,
-        version: st.session.version, state: playerState, secret,
-        feed: st.feed.filter((f) => !f.seq), sinceSeq: 0,
-        notes: extractNotes(st.player),
-        chats: (st.chats || []).filter((c) => !c.createdAt),
+    async function attempt(version) {
+      const cur = stateRef.current
+      const { secret, state: playerState } = splitPlayer(cur.player)
+      return api({
+        action: 'save', name: cur.session.name, pin: cur.session.pin,
+        version, state: playerState, secret,
+        feed: cur.feed.filter((f) => !f.seq), sinceSeq: 0,
+        notes: extractNotes(cur.player),
+        chats: (cur.chats || []).filter((c) => !c.createdAt),
       })
-      if (!data.ok) {
-        if (data.error === 'version conflict') {
+    }
+    try {
+      let data = await attempt(st.session.version)
+      if (!data.ok && data.error === 'version conflict') {
+        // Stale session version (e.g. sheet was cleared, or another tab
+        // saved first). Re-login for the current version and retry once
+        // with the local state instead of discarding it.
+        const relogin = await api({ action: 'login', name: st.session.name, pin: st.session.pin })
+        if (relogin.ok) data = await attempt(relogin.version)
+        if (!data.ok && relogin.ok) {
           setSyncMsg('資料版本衝突，已重新載入後端版本。')
-          const relogin = await api({ action: 'login', name: st.session.name, pin: st.session.pin })
-          if (relogin.ok) {
-            const player = playerFromServer(relogin.state, relogin.secret, st.session.name, relogin.notes)
-            lastSyncedRef.current = snapshotOf(player, relogin.feed, relogin.chats)
-            setState((s) => ({ ...s, player, feed: relogin.feed, chats: relogin.chats,
-              session: { ...s.session, version: relogin.version } }))
-          }
-        } else {
-          setSyncMsg(`同步失敗：${data.error}`)
+          const player = playerFromServer(relogin.state, relogin.secret, st.session.name, relogin.notes)
+          lastSyncedRef.current = snapshotOf(player, relogin.feed, relogin.chats)
+          setState((s) => ({ ...s, player, feed: relogin.feed, chats: relogin.chats,
+            session: { ...s.session, version: relogin.version } }))
+          return
         }
+      }
+      if (!data.ok) {
+        setSyncMsg(`同步失敗：${data.error}`)
         return
       }
       setSyncMsg('')
@@ -965,7 +973,15 @@ export default function App() {
 
   async function createCharacter(e) {
     e.preventDefault()
-    if (!form.name.trim() || form.pin.trim().length < 4 || !homePos || authBusy) return
+    if (authBusy) return
+    const missing = []
+    if (!form.name.trim()) missing.push('#817宇宙名稱')
+    if (form.pin.trim().length < 4) missing.push('Game Pin（至少 4 位）')
+    if (!form.realName.trim()) missing.push('真名')
+    if (!form.gender) missing.push('真男／女')
+    if (!form.birthdate) missing.push('出生日期')
+    if (!homePos) missing.push('住邊度（撳地圖揀你屋企）')
+    if (missing.length) { setValidationMissing(missing); return }
     const stats = {}
     ABILITIES.forEach((a, i) => { stats[a.key] = STANDARD_ARRAY[i] })
     setActionType('搵工')
@@ -1352,23 +1368,24 @@ export default function App() {
             <form className="auth-form" onSubmit={createCharacter}>
               <label>
                 #817宇宙名稱
-                <input value={form.name} required placeholder="例如：Udar"
+                <input value={form.name} placeholder="例如：Udar"
                   onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </label>
               <label>
                 Game Pin（切勿用真密碼）
-                <input value={form.pin} required inputMode="numeric" placeholder="至少 4 位，切勿用真密碼"
+                <input value={form.pin} inputMode="numeric" placeholder="至少 4 位，切勿用真密碼"
                   onChange={(e) => setForm({ ...form, pin: e.target.value })} />
               </label>
               <label>
-                真名
+                真名 <span className="req">*</span>
                 <input value={form.realName} placeholder="例如：Ulfred"
                   onChange={(e) => setForm({ ...form, realName: e.target.value })} />
               </label>
               <label>
-                真男／女
+                真男／女 <span className="req">*</span>
                 <select value={form.gender}
                   onChange={(e) => setForm({ ...form, gender: e.target.value })}>
+                  <option value="">請選擇</option>
                   <option value="男">男</option>
                   <option value="女">女</option>
                 </select>
@@ -1389,7 +1406,7 @@ export default function App() {
                   onChange={(e) => setForm({ ...form, joinedWhen: e.target.value })} />
               </label>
               <div className="form-field">
-                <span>你嘅出生日期</span>
+                <span>你嘅出生日期 <span className="req">*</span></span>
                 <div className="check-row">
                   <input type="date" value={form.birthdate}
                     onChange={(e) => setForm({ ...form, birthdate: e.target.value })} />
@@ -1406,7 +1423,7 @@ export default function App() {
                 )}
               </div>
               <div className="form-field">
-                <span>你喺{formatDate(today)}住邊度？撳地圖揀你屋企</span>
+                <span>你喺{formatDate(today)}住邊度？撳地圖揀你屋企 <span className="req">*</span></span>
                 <HomeMap homePos={homePos} onPick={setHomePos} />
               </div>
               <label>
@@ -1452,6 +1469,21 @@ export default function App() {
             </form>
           )}
         </div>
+        {validationMissing && (
+          <div className="modal-backdrop" onClick={() => setValidationMissing(null)}>
+            <div className="modal" onClick={(e) => e.stopPropagation()}>
+              <h3>⚠️ 未填齊必填資料</h3>
+              <p>以下資料必須填寫先可以登記：</p>
+              <ul>
+                {validationMissing.map((m) => <li key={m}>{m}</li>)}
+              </ul>
+              <div className="modal-actions">
+                <button type="button" className="primary"
+                  onClick={() => setValidationMissing(null)}>知道</button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     )
   }

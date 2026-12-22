@@ -136,3 +136,5 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .filter-row input[type="checkbox"] { width: 18px; height: 18px; }
 .filter-sub { margin-left: 28px; padding-top: 7px; padding-bottom: 7px; color: var(--muted); }
 .modal-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
+
+.req { color: #e5484d; font-weight: 700; }
