@@ -762,7 +762,7 @@ export default function App() {
   const [jobChoice, setJobChoice] = useState('saltfarm')
   const [jobOther, setJobOther] = useState('')
   const [authTab, setAuthTab] = useState('login')
-  const [loginForm, setLoginForm] = useState({ name: state.player?.name || '', pin: '' })
+  const [loginForm, setLoginForm] = useState({ name: state.player?.realName || '', pin: '' })
   const [loginError, setLoginError] = useState('')
   const [form, setForm] = useState({
     name: '', pin: '', realName: '', gender: '', referredBy: '',
@@ -1031,7 +1031,9 @@ export default function App() {
       if (!data.ok) {
         setLoginError(data.error === 'name taken'
           ? '呢個 #817宇宙名稱已經有人用，請改另一個。'
-          : `登記失敗：${data.error}`)
+          : data.error === 'real name taken'
+            ? '呢個真名已經登記咗，請直接登入。'
+            : `登記失敗：${data.error}`)
         return
       }
       const savedPlayer = applyNotes(player, data.notes)
@@ -1059,14 +1061,14 @@ export default function App() {
       if (!data.ok) {
         setLoginError(data.error === 'locked, try again later'
           ? '試錯太多次，帳戶暫時鎖定，請遲啲再試。'
-          : '名稱或 GAME PIN 唔啱。')
+          : '真名或 GAME PIN 唔啱。')
         return
       }
-      const player = playerFromServer(data.state, data.secret, name, data.notes)
+      const player = playerFromServer(data.state, data.secret, data.name || name, data.notes)
       lastSyncedRef.current = snapshotOf(player, data.feed, data.chats)
       setState((s) => ({
         ...s, loggedIn: true, player, feed: data.feed, chats: data.chats,
-        session: { name, pin, version: data.version },
+        session: { name: data.name || name, pin, version: data.version },
       }))
     } catch {
       setLoginError('登入失敗：連唔到後端，請再試。')
@@ -1352,8 +1354,8 @@ export default function App() {
           {authTab === 'login' ? (
             <form className="auth-form" onSubmit={login}>
               <label>
-                #817宇宙名稱
-                <input value={loginForm.name} required placeholder="你登記時用嘅名稱"
+                真名
+                <input value={loginForm.name} required placeholder="你登記時填嘅真名"
                   onChange={(e) => setLoginForm({ ...loginForm, name: e.target.value })} />
               </label>
               <label>
@@ -1367,12 +1369,12 @@ export default function App() {
           ) : (
             <form className="auth-form" onSubmit={createCharacter}>
               <label>
-                #817宇宙名稱
+                #817宇宙名稱 <span className="req">*</span>
                 <input value={form.name} placeholder="例如：Udar"
                   onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </label>
               <label>
-                Game Pin（切勿用真密碼）
+                Game Pin（切勿用真密碼） <span className="req">*</span>
                 <input value={form.pin} inputMode="numeric" placeholder="至少 4 位，切勿用真密碼"
                   onChange={(e) => setForm({ ...form, pin: e.target.value })} />
               </label>
