@@ -1050,8 +1050,8 @@ export default function App() {
   const mainContacts = contacts.filter((c) => c.main)
   const otherContacts = contacts.filter((c) => !c.main)
   const actionTypes = player?.job
-    ? ['工作', '社交', '探索', '搬屋', '交易', '對話']
-    : ['搵工', '社交', '探索', '搬屋', '交易', '對話']
+    ? ['工作', '社交', '探索', '搬屋']
+    : ['搵工', '社交', '探索', '搬屋']
 
   async function createCharacter(e) {
     e.preventDefault()
@@ -1847,7 +1847,10 @@ export default function App() {
           ['me', '我'], ['world', '筆記']].map(([id, label]) => (
           <button key={id} type="button"
             className={tab === id ? 'tab active' : 'tab'}
-            onClick={() => { endTravelNow(); setTab(id) }}>{label}</button>
+            onClick={() => { endTravelNow(); setTab(id)
+              if (id === 'chat' && !['交易', '對話'].includes(actionType)) setActionType('對話')
+              if (id === 'feed' && ['交易', '對話'].includes(actionType)) setActionType(player?.job ? '工作' : '搵工')
+            }}>{label}</button>
         ))}
       </nav>
       {syncMsg && <p className="error">{syncMsg}</p>}
@@ -1930,20 +1933,6 @@ export default function App() {
               {['社交', '探索'].includes(actionType) && routeLine('')}
               {['社交', '探索'].includes(actionType) && bringWhat()}
             </>)}
-            {(actionType === '交易' || actionType === '對話') && (
-              <label>
-                揀一位主要聯絡人
-                <select value={contact} required onChange={(e) => setContact(e.target.value)}>
-                  <option value="">（未揀）</option>
-                  {contact && !mainContacts.some((c) => c.name === contact) && (
-                    <option value={contact}>{contact}</option>
-                  )}
-                  {mainContacts.map((c) => (
-                    <option key={c.name} value={c.name}>{c.name}（{c.role}）</option>
-                  ))}
-                </select>
-              </label>
-            )}
             {actionType === '工作' && (
               <div className="work-game">
                 {showQuitModal && (
@@ -2298,6 +2287,55 @@ export default function App() {
       {tab === 'chat' && (
         <section className="card">
           <h2>對話</h2>
+          <div className="spirit-sticky">
+            <div className="check-row">
+              <strong>⚡ 精神 {spiritOf(player)}/{spiritMax(player)}</strong>
+              <span className="fineprint">每晚自動2am返屋企瞓覺，恢復 75 精神，翌日5:30起身。瞓覺期間不能進行任何活動。</span>
+            </div>
+            <div className="stamina-bar">
+              <div className="stamina-fill" style={{
+                width: `${Math.max(0, Math.min(100, (spiritOf(player) - Math.min(previewCost, spiritOf(player))) / spiritMax(player) * 100))}%`,
+              }} />
+              <div className="stamina-preview" style={{
+                width: `${Math.max(0, Math.min(100, Math.min(previewCost, spiritOf(player)) / spiritMax(player) * 100))}%`,
+              }} />
+            </div>
+            <p className="fineprint">
+              {`${['交易', '對話'].includes(actionType) ? actionType : '對話'}需要 ${actionCost(player, ['交易', '對話'].includes(actionType) ? actionType : '對話')} 精神`}
+              {` · 今日交易＋對話已用 ${player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/5 次`}
+            </p>
+          </div>
+          <form className="form" onSubmit={submitAction}>
+            <div className="tabs">
+              {['交易', '對話'].map((t) => (
+                <button key={t} type="button"
+                  className={actionType === t ? 'tab active' : 'tab'}
+                  onClick={() => setActionType(t)}>{t}</button>
+              ))}
+            </div>
+            <label>
+              揀一位主要聯絡人
+              <select value={contact} required onChange={(e) => setContact(e.target.value)}>
+                <option value="">（未揀）</option>
+                {contact && !mainContacts.some((c) => c.name === contact) && (
+                  <option value={contact}>{contact}</option>
+                )}
+                {mainContacts.map((c) => (
+                  <option key={c.name} value={c.name}>{c.name}（{c.role}）</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              你做咩？
+              <textarea value={actionText} rows={3}
+                placeholder="寫低你嘅行動，GM 會回覆結果"
+                onChange={(e) => setActionText(e.target.value)} />
+            </label>
+            {actionError && <p className="error">{actionError}</p>}
+            <button type="submit" className="primary" disabled={busy}>
+              {`提交${['交易', '對話'].includes(actionType) ? actionType : '對話'}`}
+            </button>
+          </form>
           {!chatSel ? (
             <>
               <h3>私人訊息</h3>

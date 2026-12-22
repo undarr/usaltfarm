@@ -79,7 +79,8 @@ input[type="range"] { padding: 0; border: none; background: none; accent-color: 
 .editable-field { margin-top: 18px; }
 .history-list span { color: var(--muted); margin-right: 10px; }
 .contact-row { display: flex; gap: 12px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--border); }
-.chat-log { display: grid; gap: 10px; }
+.chat-log { display: grid; gap: 10px; max-height: 60vh; overflow-y: auto; padding-right: 4px; }
+.spirit-sticky { position: sticky; top: 0; z-index: 5; background: var(--surface); padding: 8px 0; }
 .bubble { border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; max-width: 85%; background: var(--surface-2); }
 .bubble.mine { justify-self: end; background: rgba(31,122,109,0.35); }
 .bubble header { display: flex; gap: 10px; flex-wrap: wrap; color: var(--muted); font-size: 0.85em; }
