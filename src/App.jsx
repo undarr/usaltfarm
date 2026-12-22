@@ -960,6 +960,9 @@ export default function App() {
   const atHome = !!(player?.currentPos && player?.homePos
     && Math.abs(player.currentPos.lat - player.homePos.lat) < 0.0005
     && Math.abs(player.currentPos.lng - player.homePos.lng) < 0.0005)
+  const atWork = !!(player?.currentPos && player?.workPos
+    && Math.abs(player.currentPos.lat - player.workPos.lat) < 0.0005
+    && Math.abs(player.currentPos.lng - player.workPos.lng) < 0.0005)
   function toggleItemPlace(item) {
     if (item.place === 'home'
       && selfWeight(player) + item.weight > carryLimit(player)) {
@@ -1230,7 +1233,7 @@ export default function App() {
   const requiredSpirit = !player ? 0
     : actionType === '搬屋' ? previewCost
     : (ACTION_COSTS[actionType] ? actionCost(player, actionType) : 0)
-      + (actionType === '工作' && commuted ? 0 : travelToDest) + reserveCost
+      + (actionType === '工作' && (commuted || atWork) ? 0 : travelToDest) + reserveCost
   const spiritShort = !!player && reserveCost > 0
     && spiritOf(player) < requiredSpirit
   function routeLine(prefix) {
@@ -1912,7 +1915,7 @@ export default function App() {
                 {routeLine('去公司：')}
                 {player.lastWorkDate === formatDate(today) && !workState?.result ? (
                   <p>今日已經做完工，人工已出。聽日再嚟。</p>
-                ) : !(commuted && player.currentPos && player.workPos && Math.abs(player.currentPos.lat - player.workPos.lat) < 0.0005 && Math.abs(player.currentPos.lng - player.workPos.lng) < 0.0005) && !workState ? (
+                ) : !atWork && !workState ? (
                   <>
                     <p>先返公司，先可以開工。</p>
                     {bringWhat()}
