@@ -5,7 +5,7 @@ import { snap as snapToRoad, pathfind, initGraph } from './fetch.js'
 initGraph().catch(() => {})
 
 const STORAGE_KEY = 'usaltfarm-state-v2'
-const SHEETS_TEST_URL = 'https://script.google.com/macros/s/AKfycbwmBrOQkMPcle4EWC-2btlu3HXtLblAZ5094hS-ciJ9xyJfz06EVTTSMu1cLPTsOMo4/exec'
+const BACKEND_URL = 'https://script.google.com/macros/s/AKfycbwmBrOQkMPcle4EWC-2btlu3HXtLblAZ5094hS-ciJ9xyJfz06EVTTSMu1cLPTsOMo4/exec'
 
 const ABILITIES = [
   { key: 'STR', label: '力量 STR' },
@@ -181,6 +181,43 @@ function loadState() {
     }
   } catch { /* fresh */ }
   return { player: null, loggedIn: false, feed: [], notes: [] }
+}
+
+const SECRET_FIELDS = ['realName', 'gender', 'referredBy', 'whyJoined', 'joinedWhen',
+  'birthdate', 'skills', 'goal', 'lifeEvents', 'offLimits',
+  'goalLog', 'lifeEventsLog', 'nameLog']
+async function api(body) {
+  const res = await fetch(BACKEND_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body),
+  })
+  return res.json()
+}
+function splitPlayer(player) {
+  const secret = {}
+  const state = {}
+  Object.entries(player || {}).forEach(([k, v]) => {
+    if (k === 'pin') return
+    if (SECRET_FIELDS.includes(k)) secret[k] = v
+    else state[k] = v
+  })
+  return { secret, state }
+}
+function mergeFeed(local, server) {
+  const byId = new Map()
+  ;(server || []).forEach((f) => byId.set(f.id, f.jobOffer
+    ? { ...f, job: f.jobOffer.job, jobLabel: f.jobOffer.jobLabel, workPos: f.jobOffer.workPos }
+    : f))
+  const merged = [...byId.values()]
+  ;(local || []).forEach((f) => { if (!byId.has(f.id)) merged.push(f) })
+  return merged
+}
+function snapshotOf(player, feed) {
+  return JSON.stringify({
+    player,
+    feed: (feed || []).map(({ seq, createdAt, dice, ...rest }) => rest),
+  })
 }
 function Radar({ stats }) {
   const cx = 110, cy = 105, R = 78
@@ -671,13 +708,13 @@ export default function App() {
   const [placePos, setPlacePos] = useState(null)
   const [contact, setContact] = useState('')
   const [budget, setBudget] = useState(0)
-  const [sheetsMsg, setSheetsMsg] = useState('')
-  const [sheetsRows, setSheetsRows] = useState(null)
-  const [sheetsBusy, setSheetsBusy] = useState(false)
+  const [authBusy, setAuthBusy] = useState(false)
+  const [syncMsg, setSyncMsg] = useState(() => (state.loggedIn && !state.session
+    ? '舊本地紀錄未連接後端，請登出後重新登記或登入。' : ''))
   const [jobChoice, setJobChoice] = useState('saltfarm')
   const [jobOther, setJobOther] = useState('')
   const [authTab, setAuthTab] = useState('login')
-  const [loginForm, setLoginForm] = useState({ pin: '' })
+  const [loginForm, setLoginForm] = useState({ name: state.player?.name || '', pin: '' })
   const [loginError, setLoginError] = useState('')
   const [form, setForm] = useState({
     name: '', pin: '', realName: '', gender: '男', referredBy: '',
@@ -756,6 +793,74 @@ export default function App() {
   }, [state])
 
   const today = useMemo(() => inGameDate(), [])
+  const stateRef = React.useRef(state)
+  stateRef.current = state
+  const syncingRef = React.useRef(false)
+  const lastSyncedRef = React.useRef('')
+  async function doSave() {
+    const st = stateRef.current
+    if (!st.loggedIn || !st.session || !st.player || syncingRef.current) return
+    const snap = snapshotOf(st.player, st.feed)
+    if (snap === lastSyncedRef.current) return
+    syncingRef.current = true
+    try {
+      const { secret, state: playerState } = splitPlayer(st.player)
+      const data = await api({
+        action: 'save', name: st.session.name, pin: st.session.pin,
+        version: st.session.version, state: playerState, secret,
+        feed: st.feed.filter((f) => !f.seq), sinceSeq: 0,
+      })
+      if (!data.ok) {
+        if (data.error === 'version conflict') {
+          setSyncMsg('資料版本衝突，已重新載入後端版本。')
+          const relogin = await api({ action: 'login', name: st.session.name, pin: st.session.pin })
+          if (relogin.ok) {
+            const player = migratePlayer({ ...relogin.state, ...relogin.secret, name: st.session.name })
+            lastSyncedRef.current = snapshotOf(player, relogin.feed)
+            setState((s) => ({ ...s, player, feed: relogin.feed,
+              session: { ...s.session, version: relogin.version } }))
+          }
+        } else {
+          setSyncMsg(`同步失敗：${data.error}`)
+        }
+        return
+      }
+      setSyncMsg('')
+      const merged = mergeFeed(stateRef.current.feed, data.feed)
+      lastSyncedRef.current = snapshotOf(stateRef.current.player, merged)
+      setState((s) => ({ ...s, feed: merged,
+        session: s.session ? { ...s.session, version: data.version } : s.session }))
+    } catch {
+      setSyncMsg('同步失敗：連唔到後端，稍後會再試。')
+    } finally {
+      syncingRef.current = false
+    }
+  }
+  useEffect(() => {
+    if (!state.loggedIn || !state.session || !state.player) return undefined
+    const timer = setTimeout(doSave, 800)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.player, state.feed, state.loggedIn, state.session])
+  useEffect(() => {
+    if (!state.loggedIn || !state.session) return undefined
+    const timer = setInterval(async () => {
+      const st = stateRef.current
+      if (!st.loggedIn || !st.session) return
+      if (snapshotOf(st.player, st.feed) !== lastSyncedRef.current) { doSave(); return }
+      try {
+        const data = await api({ action: 'feed', name: st.session.name, pin: st.session.pin, sinceSeq: 0 })
+        if (!data.ok) return
+        const merged = mergeFeed(st.feed, data.feed)
+        if (snapshotOf(st.player, merged) !== snapshotOf(st.player, st.feed)) {
+          lastSyncedRef.current = snapshotOf(st.player, merged)
+          setState((s) => ({ ...s, feed: merged }))
+        }
+      } catch { /* poll again later */ }
+    }, 30000)
+    return () => clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.loggedIn, state.session?.name])
   const player = state.loggedIn ? state.player : null
   useEffect(() => { setCommuted(false) }, [player?.lastSleepDate])
   useEffect(() => {
@@ -801,9 +906,9 @@ export default function App() {
     ? ['工作', '社交', '探索', '搬屋', '交易', '對話']
     : ['搵工', '社交', '探索', '搬屋', '交易', '對話']
 
-  function createCharacter(e) {
+  async function createCharacter(e) {
     e.preventDefault()
-    if (!form.name.trim() || form.pin.trim().length < 4 || !homePos) return
+    if (!form.name.trim() || form.pin.trim().length < 4 || !homePos || authBusy) return
     const stats = {}
     ABILITIES.forEach((a, i) => { stats[a.key] = STANDARD_ARRAY[i] })
     setActionType('搵工')
@@ -821,12 +926,8 @@ export default function App() {
       text: `${form.name.trim()} became ${form.gender === '女' ? 'her' : 'his'} life living in 寒港 in ${formatDate(inGameDate())}.`,
       at: regAt, dice: null,
     }
-    setState((s) => ({
-      ...s,
-      loggedIn: true,
-      feed: [lifeEntry, welcomeEntry, ...(Array.isArray(s.feed) ? s.feed : []).filter((f) => !isRemovedSeed(f))],
-      player: {
-        name: form.name.trim(), pin: form.pin.trim(),
+    const player = {
+        name: form.name.trim(),
         realName: form.realName.trim(), gender: form.gender,
         referredBy: form.referredBy.trim(), whyJoined: form.whyJoined.trim(),
         joinedWhen: form.joinedWhen.trim(), birthdate: form.birthdate,
@@ -841,24 +942,62 @@ export default function App() {
         spirit: Math.min(100 + modifier(stats.CON) * 10, 70 + modifier(stats.CON) * 5),
         spiritMax: 100 + modifier(stats.CON) * 10,
         inventory: ['舊棉襖', '鐵鏟', '半個饅頭'],
-        myNotes: (Array.isArray(s.notes) ? s.notes : []).map((n, i) => ({
-          id: n.id || `old-note-${i}`, title: n.title || '', body: n.body || '',
-          date: n.date || n.at || '',
-        })),
+        myNotes: [],
         gameNotes: SEED_GAME_NOTES,
         mapPins: [],
-      },
-    }))
-  }
-  function login(e) {
-    e.preventDefault()
-    const saved = state.player
-    if (saved && saved.pin === loginForm.pin.trim()) {
-      setLoginError('')
-      setState((s) => ({ ...s, loggedIn: true }))
-      return
     }
-    setLoginError(saved ? 'GAME PIN 唔啱。' : '未有呢個員工紀錄，請先登記。')
+    setAuthBusy(true)
+    setLoginError('')
+    try {
+      const { secret, state: playerState } = splitPlayer(player)
+      const data = await api({
+        action: 'register', name: player.name, pin: form.pin.trim(),
+        secret, state: playerState, feed: [welcomeEntry, lifeEntry],
+      })
+      if (!data.ok) {
+        setLoginError(data.error === 'name taken'
+          ? '呢個 #817宇宙名稱已經有人用，請改另一個。'
+          : `登記失敗：${data.error}`)
+        return
+      }
+      lastSyncedRef.current = snapshotOf(player, data.feed)
+      setState((s) => ({
+        ...s, loggedIn: true, player, feed: data.feed,
+        session: { name: player.name, pin: form.pin.trim(), version: data.version },
+      }))
+    } catch {
+      setLoginError('登記失敗：連唔到後端，請再試。')
+    } finally {
+      setAuthBusy(false)
+    }
+  }
+  async function login(e) {
+    e.preventDefault()
+    if (authBusy) return
+    const name = loginForm.name.trim()
+    const pin = loginForm.pin.trim()
+    if (!name || !pin) return
+    setAuthBusy(true)
+    setLoginError('')
+    try {
+      const data = await api({ action: 'login', name, pin })
+      if (!data.ok) {
+        setLoginError(data.error === 'locked, try again later'
+          ? '試錯太多次，帳戶暫時鎖定，請遲啲再試。'
+          : '名稱或 GAME PIN 唔啱。')
+        return
+      }
+      const player = migratePlayer({ ...data.state, ...data.secret, name })
+      lastSyncedRef.current = snapshotOf(player, data.feed)
+      setState((s) => ({
+        ...s, loggedIn: true, player, feed: data.feed,
+        session: { name, pin, version: data.version },
+      }))
+    } catch {
+      setLoginError('登入失敗：連唔到後端，請再試。')
+    } finally {
+      setAuthBusy(false)
+    }
   }
   async function routeBetween(fromPos, toPos) {
     const snapA = await snapToRoad(fromPos.lat, fromPos.lng)
@@ -1130,12 +1269,17 @@ export default function App() {
           {authTab === 'login' ? (
             <form className="auth-form" onSubmit={login}>
               <label>
+                #817宇宙名稱
+                <input value={loginForm.name} required placeholder="你登記時用嘅名稱"
+                  onChange={(e) => setLoginForm({ ...loginForm, name: e.target.value })} />
+              </label>
+              <label>
                 GAME PIN
                 <input value={loginForm.pin} required inputMode="numeric" placeholder="你登記時設定嘅 GAME PIN"
                   onChange={(e) => setLoginForm({ ...loginForm, pin: e.target.value })} />
               </label>
               {loginError && <p className="error">{loginError}</p>}
-              <button type="submit" className="primary">登入鹽田</button>
+              <button type="submit" className="primary" disabled={authBusy}>{authBusy ? '登入緊…' : '登入鹽田'}</button>
             </form>
           ) : (
             <form className="auth-form" onSubmit={createCharacter}>
@@ -1233,10 +1377,10 @@ export default function App() {
                   我會（喺 AI 協助下）按我對你嘅認識，生成你嘅遊戲數值。
                 </p>
               </div>
-              <button type="submit" className="primary">登記，開工</button>
+              {loginError && <p className="error">{loginError}</p>}
+              <button type="submit" className="primary" disabled={authBusy}>{authBusy ? '登記緊…' : '登記，開工'}</button>
               <p className="fineprint">
-                前端試版：資料暫時存喺你部機嘅瀏覽器。正式版會經後端儲存，
-                擲骰亦會喺後端進行，冇得改。
+                資料會存喺後端，換機用返名稱同 GAME PIN 登入就得。
               </p>
             </form>
           )}
@@ -1414,36 +1558,6 @@ export default function App() {
     .filter((f) => isPendingReply(f, player.name))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
 
-  async function sheetsRead() {
-    const res = await fetch(SHEETS_TEST_URL)
-    const data = await res.json()
-    if (!data.ok) throw new Error('read failed')
-    setSheetsRows(data.rows)
-    return data.rows
-  }
-
-  async function sheetsTest(write) {
-    setSheetsBusy(true)
-    setSheetsMsg('')
-    try {
-      if (write) {
-        const res = await fetch(SHEETS_TEST_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({ name: player.name, message: `frontend test ${new Date().toISOString()}` }),
-        })
-        const data = await res.json()
-        if (!data.ok) throw new Error('write failed')
-      }
-      const rows = await sheetsRead()
-      setSheetsMsg(write ? `寫入成功，讀返 ${rows.length} 行` : `讀取成功，共 ${rows.length} 行`)
-    } catch (err) {
-      setSheetsMsg(`失敗：${err.message}`)
-    } finally {
-      setSheetsBusy(false)
-    }
-  }
-
   function replyTo(f) {
     setActionType(f.type === '交易' ? '交易' : '對話')
     setContact(f.contact || f.author || '')
@@ -1477,7 +1591,7 @@ export default function App() {
             setCommuted(false)
             skipSaveRef.current = true
             try { localStorage.clear() } catch { /* ignore */ }
-            setState({ player: null, loggedIn: false, feed: [], notes: [] })
+            setState({ player: null, loggedIn: false, feed: [], notes: [], session: null })
           }}>↺ 重置</button>
         <div>
           <h1>寒港官堂鹽田</h1>
@@ -1496,6 +1610,7 @@ export default function App() {
             onClick={() => { endTravelNow(); setTab(id) }}>{label}</button>
         ))}
       </nav>
+      {syncMsg && <p className="error">{syncMsg}</p>}
 
       {tab === 'feed' && (
         <section>
@@ -1781,17 +1896,6 @@ export default function App() {
                   </React.Fragment>
                 )
               })}
-          </div>
-          <div className="card sheets-test">
-            <h3>Google Sheets 測試</h3>
-            <div className="check-row">
-              <button type="button" className="ghost" disabled={sheetsBusy}
-                onClick={() => sheetsTest(true)}>寫入測試</button>
-              <button type="button" className="ghost" disabled={sheetsBusy}
-                onClick={() => sheetsTest(false)}>讀取測試</button>
-            </div>
-            {sheetsMsg && <p className="fineprint">{sheetsMsg}</p>}
-            {sheetsRows && <pre className="sheets-rows">{JSON.stringify(sheetsRows, null, 2)}</pre>}
           </div>
           {showFilterModal && (
             <div className="modal-backdrop" onClick={() => setShowFilterModal(false)}>
