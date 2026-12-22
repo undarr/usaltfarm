@@ -85,6 +85,7 @@ const FEED_CATEGORIES = [
 const GREEN_SUBS = ['搵工', '工作', '社交', '探索', '搬屋', '交易', '對話']
 function feedCategory(f) {
   if (f.category) return f.category
+  if (f.needsReply || f.jobOffer || f.type === '工作邀請') return 'red'
   if (f.type === '公告' || String(f.author || '').startsWith('DM')) return 'red'
   if (f.type === '#819') return 'orange'
   if (f.type === '#817' || f.type === '新聞') return 'blue'
@@ -95,6 +96,11 @@ function feedSub(f) {
   if (GREEN_SUBS.includes(f.type)) return f.type
   if (f.type === '交通') return '工作'
   return null
+}
+function isPendingReply(f, playerName) {
+  if (f.replied) return false
+  if (f.needsReply || f.jobOffer || f.type === '工作邀請') return true
+  return ['對話', '交易'].includes(f.type) && f.author && f.author !== playerName
 }
 const HK_BOUNDS = [[22.13, 113.82], [22.58, 114.46]]
 const SEED_GAME_NOTES = [
@@ -1038,7 +1044,11 @@ export default function App() {
       ...s,
       player: { ...s.player, ...jobUpdate, ...posUpdate, ...talkUpdate,
         spirit: spiritOf(s.player) - cost, spiritMax: spiritMax(s.player), stamina: undefined },
-      feed: [entry, ...s.feed],
+      feed: [entry, ...s.feed.map((f) => (
+        ['對話', '交易'].includes(actionType) && isPendingReply(f, s.player.name)
+          && f.type === actionType && (f.author === contact || f.contact === contact)
+          ? { ...f, replied: true } : f
+      ))],
     }))
     setActionText('')
     if (actionType === '搵工') setActionType('工作')
@@ -1382,6 +1392,33 @@ export default function App() {
   }
 
   const chatLog = state.feed.filter((f) => f.type === '對話' || f.type === '交易')
+  const pendingReplies = state.feed
+    .filter((f) => isPendingReply(f, player.name))
+    .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
+
+  function replyTo(f) {
+    setActionType(f.type === '交易' ? '交易' : '對話')
+    setContact(f.contact || f.author || '')
+    document.querySelector('.action-card')?.scrollIntoView({ behavior: 'smooth' })
+  }
+
+  function answerJobOffer(f, accept) {
+    const now = new Date()
+    const label = f.jobLabel || f.author || '新工作'
+    const entry = {
+      id: `a-${now.getTime()}`, author: player.name, type: '搵工', category: 'green', sub: '搵工',
+      text: accept ? `我接受咗${label}嘅工作邀請。` : `我拒絕咗${label}嘅工作邀請。`,
+      at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
+    }
+    setState((s) => ({
+      ...s,
+      player: accept
+        ? { ...s.player, job: f.job || 'other', jobLabel: label, workPos: f.workPos || s.player.workPos }
+        : s.player,
+      feed: [entry, ...s.feed.map((x) => (x.id === f.id ? { ...x, replied: true } : x))],
+    }))
+    if (accept) setActionType('工作')
+  }
 
   return (
     <div className="page">
@@ -1499,6 +1536,9 @@ export default function App() {
                 揀一位主要聯絡人
                 <select value={contact} required onChange={(e) => setContact(e.target.value)}>
                   <option value="">（未揀）</option>
+                  {contact && !mainContacts.some((c) => c.name === contact) && (
+                    <option value={contact}>{contact}</option>
+                  )}
                   {mainContacts.map((c) => (
                     <option key={c.name} value={c.name}>{c.name}（{c.role}）</option>
                   ))}
@@ -1622,7 +1662,36 @@ export default function App() {
               </>
             )}
           </form>
+          {pendingReplies.length > 0 && (
+            <div className="reply-section">
+              <h2 className="reply-title">回應行動</h2>
+              <div className="feed">
+                {pendingReplies.map((f) => (
+                  <article key={f.id} className="card feed-item reply-item">
+                    <header>
+                      <strong>{f.author}</strong>
+                      <span><span className="cat-dot" style={{ background: '#e5484d' }} />
+                        {f.jobOffer || f.type === '工作邀請' ? '工作邀請' : f.type} · {f.at}</span>
+                    </header>
+                    <p>{f.text}</p>
+                    <div className="reply-actions">
+                      {f.jobOffer || f.type === '工作邀請' ? (<>
+                        <button type="button" className="primary"
+                          onClick={() => answerJobOffer(f, true)}>接受</button>
+                        <button type="button" className="ghost"
+                          onClick={() => answerJobOffer(f, false)}>拒絕</button>
+                      </>) : (
+                        <button type="button" className="primary"
+                          onClick={() => replyTo(f)}>回覆</button>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="feed-head">
+            <h2 className="feed-title">行動歷史</h2>
             <button type="button" className="ghost"
               onClick={() => setShowFilterModal(true)}>篩選</button>
           </div>

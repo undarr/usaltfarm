@@ -116,7 +116,13 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; max-width: 420px; width: 100%; max-height: calc(100dvh - 32px); overflow-y: auto; color: var(--text); }
 .modal h3 { margin-top: 0; color: var(--accent); }
 
-.feed-head { display: flex; justify-content: flex-end; margin: 8px 0; }
+.feed-head { display: flex; justify-content: space-between; align-items: center; margin: 20px 0 8px; }
+.feed-title { margin: 0; font-size: 1.3rem; }
+.reply-section { margin: 20px 0 4px; }
+.reply-title { margin: 0 0 10px; font-size: 1.3rem; color: #ff8589; }
+.reply-item { border-left: 4px solid #e5484d; background: rgba(229, 72, 77, 0.1); }
+.reply-actions { display: flex; gap: 8px; margin-top: 10px; }
+.reply-actions .primary { padding: 8px 18px; }
 .cat-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .filter-row {
   display: flex; align-items: center; gap: 10px;
