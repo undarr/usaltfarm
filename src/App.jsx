@@ -109,7 +109,7 @@ const SEED_GAME_NOTES = [
     body: '寒港係 #817 嘅香港：科技落後，好多人捱餓，黑幫、打劫、販毒、詐騙周圍都係。官堂鹽田喺官堂灣，2021年12月22日開工，好似五十年代嘅鹽田咁。你唔一定要加入鹽田——佢係一個安全嘅中心，提供工作機會。加入，你會識到五位核心成員；唔加入，你可以喺寒港四圍行，可能會撞到其他玩家。而官堂出面好危險。',
     date: '2021年12月22日' },
 ]
-const ITEM_PLACES = { self: '身上', home: '屋企', office: '公司' }
+const ITEM_PLACES = { self: '身上', home: '屋企' }
 function normalizeItem(item, i) {
   if (typeof item === 'string') {
     return { id: `item-${i}-${item}`, name: item, sellPrice: 0, weight: 1, place: 'self' }
@@ -119,7 +119,7 @@ function normalizeItem(item, i) {
     name: item.name || '物品',
     sellPrice: Number(item.sellPrice) || 0,
     weight: Number(item.weight) || 0,
-    place: ITEM_PLACES[item.place] ? item.place : 'self',
+    place: item.place === 'home' || item.place === 'office' ? 'home' : 'self',
   }
 }
 const STARTER_INVENTORY = [
@@ -826,7 +826,6 @@ export default function App() {
   const [routeInfo, setRouteInfo] = useState(null)
   const [commuted, setCommuted] = useState(false)
   const [showQuitModal, setShowQuitModal] = useState(false)
-  const [quitChoices, setQuitChoices] = useState({})
   const [invMsg, setInvMsg] = useState('')
   const [showFilterModal, setShowFilterModal] = useState(false)
   const [feedFilter, setFeedFilter] = useState({
@@ -958,6 +957,47 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.loggedIn, state.session?.name])
   const player = state.loggedIn ? state.player : null
+  const atHome = !!(player?.currentPos && player?.homePos
+    && Math.abs(player.currentPos.lat - player.homePos.lat) < 0.0005
+    && Math.abs(player.currentPos.lng - player.homePos.lng) < 0.0005)
+  function toggleItemPlace(item) {
+    if (item.place === 'home'
+      && selfWeight(player) + item.weight > carryLimit(player)) {
+      setInvMsg(`拎唔起 ${item.name}：會超過負重上限 ${fmtKg(carryLimit(player))}。`)
+      return
+    }
+    setInvMsg('')
+    setState((st) => ({ ...st, player: { ...st.player,
+      inventory: st.player.inventory.map((i) => (i.id === item.id
+        ? { ...i, place: i.place === 'home' ? 'self' : 'home' } : i)) } }))
+  }
+  function itemPills() {
+    return (
+      <div className="pill-row">
+        {(player.inventory || []).map((item) => (
+          <button key={item.id} type="button"
+            className={`pill item-pill ${item.place === 'home' ? 'pill-home' : 'pill-self'}`}
+            title={item.place === 'home' ? '喺屋企，撳嚟帶身上' : '喺身上，撳嚟放返屋企'}
+            onClick={() => toggleItemPlace(item)}>
+            {item.name} · {fmtKg(item.weight)} · ${item.sellPrice}
+          </button>
+        ))}
+      </div>
+    )
+  }
+  function bringWhat() {
+    if (!atHome || !(player.inventory || []).length) return null
+    return (
+      <div>
+        <p className="field-label">帶咩去？（橙色 = 帶身上，綠色 = 留屋企）</p>
+        {invMsg && <p className="error">{invMsg}</p>}
+        {itemPills()}
+        <p className="fineprint">
+          身上負重 {fmtKg(selfWeight(player))} / 上限 {fmtKg(carryLimit(player))}
+        </p>
+      </div>
+    )
+  }
   useEffect(() => { setCommuted(false) }, [player?.lastSleepDate])
   useEffect(() => {
     if (!player) return
@@ -1183,9 +1223,6 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [returnKey])
   const returnCost = returnInfo && returnInfo.key === returnKey ? returnInfo.cost : 0
-  const atHome = !!(player?.homePos && player?.currentPos
-    && Math.abs(player.currentPos.lat - player.homePos.lat) < 0.0005
-    && Math.abs(player.currentPos.lng - player.homePos.lng) < 0.0005)
   const reserveCost = !player || actionType === '搬屋' || destIsHome ? 0
     : Math.max(returnCost, !atHome || destPos ? 1 : 0)
   const travelToDest = ['社交', '探索', '工作', '搵工'].includes(actionType)
@@ -1826,6 +1863,7 @@ export default function App() {
               {['社交', '探索'].includes(actionType) && <p className="field-label">去邊度？</p>}
               <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos); setFrozenRoute(null) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} key={actionType} markerEmoji={actionType === '社交' ? '🎉' : actionType === '探索' ? '🔍' : '📦'} selectedPos={placePos} route={shownRoute} routeColor={actionType === '社交' ? '#dc2626' : '#16a34a'} animate={travelAnim} onAnimationDone={travelDone} />
               {['社交', '探索'].includes(actionType) && routeLine('')}
+              {['社交', '探索'].includes(actionType) && bringWhat()}
             </>)}
             {(actionType === '交易' || actionType === '對話') && (
               <label>
@@ -1843,76 +1881,24 @@ export default function App() {
             )}
             {actionType === '工作' && (
               <div className="work-game">
-                {showQuitModal && (() => {
-                  const officeItems = (player.inventory || []).filter((i) => i.place === 'office')
-                  const carryItems = officeItems.filter((i) => quitChoices[i.id] === 'carry')
-                  const transportItems = officeItems.filter((i) => quitChoices[i.id] === 'transport')
-                  const discardItems = officeItems.filter((i) => !quitChoices[i.id] || quitChoices[i.id] === 'discard')
-                  const carryTotal = selfWeight(player)
-                    + carryItems.reduce((sum, i) => sum + i.weight, 0)
-                  const limit = carryLimit(player)
-                  const transportCost = Math.round(
-                    transportItems.reduce((sum, i) => sum + i.weight, 0) * 10)
-                  const overLimit = carryTotal > limit
-                  const cantAfford = transportCost > (player.money || 0)
-                  return (
+                {showQuitModal && (
                   <div className="modal-backdrop" onClick={() => setShowQuitModal(false)}>
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
                       <h3>辭工</h3>
                       <p>你確定要辭工？警告：辭工之後，未來兩日唔可以搵新工。</p>
-                      {officeItems.length > 0 && (
-                        <>
-                          <p>公司仲有以下物品，逐件揀點處理，冇揀嘅會掉棄：</p>
-                          {officeItems.map((item) => (
-                            <div key={item.id} className="quit-item">
-                              <span>{item.name}（{fmtKg(item.weight)}，售價 ${item.sellPrice}）</span>
-                              <select value={quitChoices[item.id] || 'discard'}
-                                onChange={(e) => setQuitChoices(
-                                  { ...quitChoices, [item.id]: e.target.value })}>
-                                <option value="carry">即刻拎走（計入負重）</option>
-                                <option value="transport">運返屋企（${Math.round(item.weight * 10)}）</option>
-                                <option value="discard">掉棄</option>
-                              </select>
-                            </div>
-                          ))}
-                          <p className="fineprint">
-                            身上負重 {fmtKg(carryTotal)} / 上限 {fmtKg(limit)}
-                            {transportCost > 0 && ` · 運費 $${transportCost}（1kg = $10）`}
-                            {discardItems.length > 0 && ` · 掉棄 ${discardItems.length} 件`}
-                          </p>
-                          {overLimit && <p className="error">拎唔晒：超過負重上限，揀少啲即刻拎走，或者改運返屋企。</p>}
-                          {cantAfford && <p className="error">錢唔夠畀運費（你有 ${player.money}）。</p>}
-                        </>
-                      )}
                       <div className="check-row">
-                        <button type="button" className="primary"
-                          disabled={overLimit || cantAfford}
-                          onClick={() => {
+                        <button type="button" className="primary" onClick={() => {
                           setShowQuitModal(false)
                           setWorkState(null)
                           setCommuted(false)
                           setActionType('搵工')
-                          const summary = [
-                            carryItems.length && `即刻拎走 ${carryItems.map((i) => i.name).join('、')}`,
-                            transportItems.length && `運返屋企 ${transportItems.map((i) => i.name).join('、')}（運費 $${transportCost}）`,
-                            discardItems.length && `掉棄 ${discardItems.map((i) => i.name).join('、')}`,
-                          ].filter(Boolean).join('；')
                           setState((st) => ({
                             ...st,
                             player: { ...st.player, job: null, jobLabel: '',
-                              workPos: null, quitCooldownUntil: Date.now() + 2 * 24 * 3600 * 1000,
-                              money: (st.player.money || 0) - transportCost,
-                              inventory: (st.player.inventory || []).flatMap((i) => {
-                                if (i.place !== 'office') return [i]
-                                const choice = quitChoices[i.id] || 'discard'
-                                if (choice === 'carry') return [{ ...i, place: 'self' }]
-                                if (choice === 'transport') return [{ ...i, place: 'home' }]
-                                return []
-                              }) },
+                              workPos: null, quitCooldownUntil: Date.now() + 2 * 24 * 3600 * 1000 },
                             feed: [{
                               id: `q-${Date.now()}`, author: player.name, type: '辭工',
-                              place: '', contact: '',
-                              text: `我辭咗工。未來兩日，唔可以搵新工。${summary ? `公司物品：${summary}。` : ''}`,
+                              place: '', contact: '', text: '我辭咗工。未來兩日，唔可以搵新工。',
                               at: formatDate(today), dice: null,
                             }, ...st.feed],
                           }))
@@ -1921,8 +1907,7 @@ export default function App() {
                       </div>
                     </div>
                   </div>
-                  )
-                })()}
+                )}
                 <PinMap value={player.jobLabel} onChange={() => {}} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} readOnly hideLabel route={shownRoute} routeColor="#2563eb" animate={travelAnim} onAnimationDone={travelDone} />
                 {routeLine('去公司：')}
                 {player.lastWorkDate === formatDate(today) && !workState?.result ? (
@@ -1930,6 +1915,7 @@ export default function App() {
                 ) : !(commuted && player.currentPos && player.workPos && Math.abs(player.currentPos.lat - player.workPos.lat) < 0.0005 && Math.abs(player.currentPos.lng - player.workPos.lng) < 0.0005) && !workState ? (
                   <>
                     <p>先返公司，先可以開工。</p>
+                    {bringWhat()}
                     <button type="button" className="primary" onClick={goToWork} disabled={busy || spiritShort}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : '返公司'}</button>
                   </>
                 ) : !workState ? (
@@ -1944,7 +1930,7 @@ export default function App() {
                       基本日薪 ${ { saltfarm: 30, shiu: 80, lau: 70, wut: 60, cheung: 70, melexia: 100, other: 40 }[player.job] || 40 }。</p>
                     <div className="check-row">
                       <button type="button" className="primary" onClick={startWork} disabled={spiritShort}>開工</button>
-                      <button type="button" className="ghost" onClick={() => { setQuitChoices({}); setShowQuitModal(true) }}>辭工</button>
+                      <button type="button" className="ghost" onClick={() => setShowQuitModal(true)}>辭工</button>
                     </div>
                   </>
                 ) : workState.result ? (
@@ -2178,51 +2164,9 @@ export default function App() {
             身上負重 {fmtKg(selfWeight(player))} / 上限 {fmtKg(carryLimit(player))}
             （上限 = 10 + (力量 {player.stats.STR} − 10) kg）
           </p>
+          <p className="fineprint">橙色 = 喺身上，綠色 = 喺屋企。撳粒 pill 可以搬嚟搬去。</p>
           {invMsg && <p className="error">{invMsg}</p>}
-          {['self', 'home', 'office'].map((place) => {
-            const items = (player.inventory || []).filter((i) => i.place === place)
-            if (!items.length) return null
-            return (
-              <div key={place}>
-                <h4>{ITEM_PLACES[place]}</h4>
-                {items.map((item) => (
-                  <div key={item.id} className="quit-item">
-                    <span>{item.name}（{fmtKg(item.weight)}，售價 ${item.sellPrice}）</span>
-                    <span className="check-row">
-                      {place !== 'self' && (
-                        <button type="button" className="ghost" onClick={() => {
-                          if (selfWeight(player) + item.weight > carryLimit(player)) {
-                            setInvMsg(`拎唔起 ${item.name}：會超過負重上限 ${fmtKg(carryLimit(player))}。`)
-                            return
-                          }
-                          setInvMsg('')
-                          setState((st) => ({ ...st, player: { ...st.player,
-                            inventory: st.player.inventory.map((i) => (
-                              i.id === item.id ? { ...i, place: 'self' } : i)) } }))
-                        }}>帶身上</button>
-                      )}
-                      {place !== 'home' && (
-                        <button type="button" className="ghost" onClick={() => {
-                          setInvMsg('')
-                          setState((st) => ({ ...st, player: { ...st.player,
-                            inventory: st.player.inventory.map((i) => (
-                              i.id === item.id ? { ...i, place: 'home' } : i)) } }))
-                        }}>放屋企</button>
-                      )}
-                      {place !== 'office' && player.job && (
-                        <button type="button" className="ghost" onClick={() => {
-                          setInvMsg('')
-                          setState((st) => ({ ...st, player: { ...st.player,
-                            inventory: st.player.inventory.map((i) => (
-                              i.id === item.id ? { ...i, place: 'office' } : i)) } }))
-                        }}>放公司</button>
-                      )}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )
-          })}
+          {itemPills()}
           <h3>登記資料</h3>
           <dl className="reg-list">
             <div><dt>真名</dt><dd>{player.realName || '（未填）'}</dd></div>
