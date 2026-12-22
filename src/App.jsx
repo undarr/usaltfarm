@@ -925,13 +925,18 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [returnKey])
   const returnCost = returnInfo && returnInfo.key === returnKey ? returnInfo.cost : 0
+  const atHome = !!(player?.homePos && player?.currentPos
+    && Math.abs(player.currentPos.lat - player.homePos.lat) < 0.0005
+    && Math.abs(player.currentPos.lng - player.homePos.lng) < 0.0005)
+  const reserveCost = !player || actionType === '搬屋' || destIsHome ? 0
+    : Math.max(returnCost, !atHome || destPos ? 1 : 0)
   const travelToDest = ['社交', '探索', '工作', '搵工'].includes(actionType)
     && shownRoute && !shownRoute.loading && !shownRoute.error ? shownRoute.travel : 0
   const requiredSpirit = !player ? 0
     : actionType === '搬屋' ? previewCost
     : (ACTION_COSTS[actionType] ? actionCost(player, actionType) : 0)
-      + (actionType === '工作' && commuted ? 0 : travelToDest) + returnCost
-  const spiritShort = !!player && !!destPos && !destIsHome
+      + (actionType === '工作' && commuted ? 0 : travelToDest) + reserveCost
+  const spiritShort = !!player && reserveCost > 0
     && spiritOf(player) < requiredSpirit
   function routeLine(prefix) {
     if (!routeTo) return <p className="fineprint">撳地圖揀地點之後，會顯示路程同交通精神。</p>
@@ -1472,13 +1477,13 @@ export default function App() {
             </div>
             <div className="stamina-bar">
               <div className="stamina-reserve" style={{
-                width: `${Math.max(0, Math.min(100, Math.min(returnCost, spiritOf(player)) / spiritMax(player) * 100))}%`,
+                width: `${Math.max(0, Math.min(100, Math.min(reserveCost, spiritOf(player)) / spiritMax(player) * 100))}%`,
               }} />
               <div className="stamina-fill" style={{
-                width: `${Math.max(0, Math.min(100, (spiritOf(player) - Math.min(returnCost + previewCost, spiritOf(player))) / spiritMax(player) * 100))}%`,
+                width: `${Math.max(0, Math.min(100, (spiritOf(player) - Math.min(reserveCost + previewCost, spiritOf(player))) / spiritMax(player) * 100))}%`,
               }} />
               <div className="stamina-preview" style={{
-                width: `${Math.max(0, Math.min(100, Math.min(previewCost, Math.max(0, spiritOf(player) - returnCost)) / spiritMax(player) * 100))}%`,
+                width: `${Math.max(0, Math.min(100, Math.min(previewCost, Math.max(0, spiritOf(player) - reserveCost)) / spiritMax(player) * 100))}%`,
               }} />
             </div>
             {actionError && <p className="error">{actionError}</p>}
@@ -1489,7 +1494,7 @@ export default function App() {
                 : ['工作', '社交', '探索'].includes(actionType)
                   ? `${actionType}需要 ${actionCost(player, actionType)} 精神，交通另計（按路程長度）`
                   : `${actionType}需要 ${actionCost(player, actionType)} 精神`}
-              {returnCost > 0 && `，另預留返屋企交通 ${returnCost} 精神`}
+              {reserveCost > 0 && `，另預留返屋企交通 ${reserveCost} 點精神`}
               {['交易', '對話'].includes(actionType)
                 && ` · 今日交易＋對話已用 ${player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/5 次`}
             </p>
