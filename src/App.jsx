@@ -76,6 +76,26 @@ function feedTimeValue(at) {
   return Number.isNaN(t) ? 0 : t
 }
 
+const FEED_CATEGORIES = [
+  { key: 'red', label: 'DM 提示 / 遊戲更新', color: '#e5484d' },
+  { key: 'orange', label: '#819 現實新聞', color: '#f76b15' },
+  { key: 'blue', label: '#817 寒港新聞', color: '#3e63dd' },
+  { key: 'green', label: '個人行動', color: '#30a46c' },
+]
+const GREEN_SUBS = ['搵工', '工作', '社交', '探索', '搬屋', '交易', '對話']
+function feedCategory(f) {
+  if (f.category) return f.category
+  if (f.type === '公告' || String(f.author || '').startsWith('DM')) return 'red'
+  if (f.type === '#819') return 'orange'
+  if (f.type === '#817' || f.type === '新聞') return 'blue'
+  return 'green'
+}
+function feedSub(f) {
+  if (f.sub) return f.sub
+  if (GREEN_SUBS.includes(f.type)) return f.type
+  if (f.type === '交通') return '工作'
+  return null
+}
 const HK_BOUNDS = [[22.13, 113.82], [22.58, 114.46]]
 const SEED_GAME_NOTES = [
   { id: 'dm-world-intro', from: 'DM', title: '寒港',
@@ -680,6 +700,12 @@ export default function App() {
   const [routeInfo, setRouteInfo] = useState(null)
   const [commuted, setCommuted] = useState(false)
   const [showQuitModal, setShowQuitModal] = useState(false)
+  const [showFilterModal, setShowFilterModal] = useState(false)
+  const [feedFilter, setFeedFilter] = useState({
+    red: true, orange: true, blue: true, green: true,
+    '搵工': true, '工作': true, '社交': true, '探索': true,
+    '搬屋': true, '交易': true, '對話': true,
+  })
   const [travelAnim, setTravelAnim] = useState(null)
   const [frozenRoute, setFrozenRoute] = useState(null)
   const travelResolveRef = React.useRef(null)
@@ -730,7 +756,7 @@ export default function App() {
     const recover = 70 + modifier(player.stats.CON) * 5
     const now = new Date()
     const entry = {
-      id: `s-${now.getTime()}`, author: player.name, type: '瞓覺',
+      id: `s-${now.getTime()}`, author: player.name, type: '瞓覺', category: 'green',
       place: player.home || '', contact: '',
       text: `瞓咗一覺，精神恢復 ${recover}。`,
       at: `${todayStr} ${now.toTimeString().slice(0, 5)}`, dice: null,
@@ -767,13 +793,13 @@ export default function App() {
     const regNow = new Date()
     const regAt = `${formatDate(inGameDate())} ${regNow.toTimeString().slice(0, 5)}`
     const welcomeEntry = {
-      id: `welcome-${regNow.getTime()}`, author: 'DM Ulfred', type: '公告',
+      id: `welcome-${regNow.getTime()}`, author: 'DM Ulfred', type: '公告', category: 'red',
       place: '', contact: '',
       text: '歡迎嚟到寒港。遊戲詳情寫晒喺『筆記』入面嘅『遊戲筆記』，開工之前記得去睇一睇。',
       at: regAt, dice: null,
     }
     const lifeEntry = {
-      id: `life-${regNow.getTime()}`, author: 'DM Ulfred', type: '公告',
+      id: `life-${regNow.getTime()}`, author: 'DM Ulfred', type: '公告', category: 'red',
       place: '', contact: '',
       text: `${form.name.trim()} became ${form.gender === '女' ? 'her' : 'his'} life living in 寒港 in ${formatDate(inGameDate())}.`,
       at: regAt, dice: null,
@@ -998,7 +1024,7 @@ export default function App() {
       text += `（舊屋新屋來回搬 5 次，單程 ${routeKm(route.totalDist)}，精神 -${cost}）`
     }
     const entry = {
-      id: `a-${now.getTime()}`, author: player.name, type: actionType,
+      id: `a-${now.getTime()}`, author: player.name, type: actionType, category: 'green', sub: actionType,
       place, contact, text,
       at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
     }
@@ -1213,7 +1239,7 @@ export default function App() {
     setBusy(false)
     const now = new Date()
     const entry = {
-      id: `c-${now.getTime()}`, author: player.name, type: '交通',
+      id: `c-${now.getTime()}`, author: player.name, type: '交通', category: 'green', sub: '工作',
       place: player.jobLabel, contact: '',
       text: travel === 0
         ? '我已經喺公司，唔使交通精神。'
@@ -1338,7 +1364,7 @@ export default function App() {
     }
     const now = new Date()
     const entry = {
-      id: `w-${now.getTime()}`, author: player.name, type: '工作',
+      id: `w-${now.getTime()}`, author: player.name, type: '工作', category: 'green', sub: '工作',
       place: player.jobLabel, contact: '',
       text: `${text} 今日人工：$${pay}。（工作精神 -${workState.totalCost ?? actionCost(player, '工作')}）`,
       at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
@@ -1596,19 +1622,36 @@ export default function App() {
               </>
             )}
           </form>
+          <div className="feed-head">
+            <button type="button" className="ghost"
+              onClick={() => setShowFilterModal(true)}>篩選</button>
+          </div>
           <div className="feed">
             {[...state.feed]
+              .filter((f) => {
+                const cat = feedCategory(f)
+                if (!feedFilter[cat]) return false
+                if (cat === 'green') {
+                  const sub = feedSub(f)
+                  if (sub && !feedFilter[sub]) return false
+                }
+                return true
+              })
               .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
               .map((f, i, arr) => {
                 const dateLabel = feedDateLabel(f.at)
                 const showDate = i === 0 || feedDateLabel(arr[i - 1].at) !== dateLabel
+                const cat = FEED_CATEGORIES.find((c) => c.key === feedCategory(f))
                 return (
                   <React.Fragment key={f.id}>
                     {showDate && <h3 className="feed-date">{dateLabel}</h3>}
-                    <article className="card feed-item">
+                    <article className="card feed-item"
+                      style={{ borderLeft: `4px solid ${cat.color}` }}>
                       <header>
                         <strong>{f.author}</strong>
-                        <span>{f.type}{f.place ? ` · ${f.place}` : ''}
+                        <span><span className="cat-dot" style={{ background: cat.color }} />
+                          {cat.label}{feedCategory(f) === 'green' && feedSub(f) ? ` · ${feedSub(f)}` : ''}
+                          {f.place ? ` · ${f.place}` : ''}
                           {f.contact ? ` · 同${f.contact}` : ''} · {f.at}</span>
                       </header>
                       <p>{f.text}</p>
@@ -1617,6 +1660,34 @@ export default function App() {
                 )
               })}
           </div>
+          {showFilterModal && (
+            <div className="modal-backdrop" onClick={() => setShowFilterModal(false)}>
+              <div className="modal" onClick={(e) => e.stopPropagation()}>
+                <h3>篩選行動</h3>
+                {FEED_CATEGORIES.map((c) => (
+                  <React.Fragment key={c.key}>
+                    <label className="filter-row">
+                      <input type="checkbox" checked={feedFilter[c.key]}
+                        onChange={(e) => setFeedFilter({ ...feedFilter, [c.key]: e.target.checked })} />
+                      <span className="cat-dot" style={{ background: c.color }} />
+                      {c.label}
+                    </label>
+                    {c.key === 'green' && feedFilter.green && GREEN_SUBS.map((sub) => (
+                      <label key={sub} className="filter-row filter-sub">
+                        <input type="checkbox" checked={feedFilter[sub]}
+                          onChange={(e) => setFeedFilter({ ...feedFilter, [sub]: e.target.checked })} />
+                        {sub}
+                      </label>
+                    ))}
+                  </React.Fragment>
+                ))}
+                <div className="modal-actions">
+                  <button type="button" className="primary"
+                    onClick={() => setShowFilterModal(false)}>完成</button>
+                </div>
+              </div>
+            </div>
+          )}
         </section>
       )}
 
