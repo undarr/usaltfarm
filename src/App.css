@@ -147,3 +147,6 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .pill-self { background: rgba(234, 88, 12, .18); border-color: #ea580c; }
 
 .pending-dm { border-top: 2px dashed var(--border); padding-top: 8px; margin-top: 8px; color: var(--muted); }
+
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { width: 0; height: 0; display: none; }
