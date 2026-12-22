@@ -15,6 +15,10 @@ input, textarea, select {
   border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; width: 100%;
 }
 textarea { resize: vertical; line-height: 1.6; }
+input[type="checkbox"], input[type="radio"] {
+  width: auto; flex: none; margin: 0; padding: 0;
+  accent-color: var(--accent-strong);
+}
 .primary {
   background: var(--accent-strong); color: #eafff8; border: none;
   border-radius: 8px; padding: 12px 20px; font-weight: 700;
@@ -109,11 +113,17 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .health-fill { height: 100%; background: #dc2626; border-radius: 5px; transition: width .3s; }
 
 .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; z-index: 2000; padding: 16px; }
-.modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; max-width: 420px; width: 100%; color: var(--text); }
+.modal { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; max-width: 420px; width: 100%; max-height: calc(100dvh - 32px); overflow-y: auto; color: var(--text); }
 .modal h3 { margin-top: 0; color: var(--accent); }
 
 .feed-head { display: flex; justify-content: flex-end; margin: 8px 0; }
-.cat-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
-.filter-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; cursor: pointer; }
-.filter-sub { padding-left: 32px; }
-.modal-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.cat-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.filter-row {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border-radius: 8px; cursor: pointer;
+  line-height: 1.4; white-space: nowrap;
+}
+.filter-row:hover { background: var(--surface-2); }
+.filter-row input[type="checkbox"] { width: 18px; height: 18px; }
+.filter-sub { margin-left: 28px; padding-top: 7px; padding-bottom: 7px; color: var(--muted); }
+.modal-actions { display: flex; justify-content: flex-end; margin-top: 16px; }
