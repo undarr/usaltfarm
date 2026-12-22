@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import './App.css'
-import { snap as snapToRoad, pathfind } from './fetch.js'
+import { snap as snapToRoad, pathfind, initGraph } from './fetch.js'
+
+initGraph().catch(() => {})
 
 const STORAGE_KEY = 'usaltfarm-state-v2'
 
