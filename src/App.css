@@ -145,3 +145,5 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .item-pill { cursor: pointer; font: inherit; }
 .pill-home { background: rgba(22, 163, 74, .18); border-color: #16a34a; }
 .pill-self { background: rgba(234, 88, 12, .18); border-color: #ea580c; }
+
+.pending-dm { border-top: 2px dashed var(--border); padding-top: 8px; margin-top: 8px; color: var(--muted); }

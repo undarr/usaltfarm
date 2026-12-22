@@ -1344,6 +1344,8 @@ export default function App() {
       id: `a-${now.getTime()}`, author: player.name, type: actionType, category: 'green', sub: actionType,
       place, contact, text,
       budget: ['社交', '探索'].includes(actionType) ? Math.min(budget, player.money || 0) : null,
+      pendingDm: ['社交', '探索'].includes(actionType)
+        || (actionType === '搵工' && jobChoice !== 'saltfarm'),
       at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
     }
     const posUpdate = ['社交', '探索'].includes(actionType) && placePos
@@ -1743,6 +1745,33 @@ export default function App() {
   const pendingReplies = state.feed
     .filter((f) => isPendingReply(f, player.name))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
+  function isPendingDm(f) {
+    if (f.dmResolved) return false
+    if (f.pendingDm) return true
+    if (['社交', '探索'].includes(f.type)) return true
+    return f.type === '搵工' && !(f.text || '').includes('官堂鹽田')
+  }
+  const pendingDmActions = state.feed
+    .filter((f) => f.author === player.name && isPendingDm(f))
+    .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
+  function feedCard(f) {
+    const cat = FEED_CATEGORIES.find((c) => c.key === feedCategory(f))
+    const pending = isPendingDm(f)
+    return (
+      <article key={f.id} className="card feed-item"
+        style={{ borderLeft: `4px solid ${cat.color}` }}>
+        <header>
+          <strong>{pending ? '⏳' : '✅'} {f.author}</strong>
+          <span><span className="cat-dot" style={{ background: cat.color }} />
+            {cat.label}{feedCategory(f) === 'green' && feedSub(f) ? ` · ${feedSub(f)}` : ''}
+            {f.place ? ` · ${f.place}` : ''}
+            {f.contact ? ` · 同${f.contact}` : ''} · {f.at}</span>
+        </header>
+        <p>{f.text}</p>
+        {pending && <p className="pending-dm">待DM裁決</p>}
+      </article>
+    )
+  }
 
   function replyTo(f) {
     setActionType(f.type === '交易' ? '交易' : '對話')
@@ -1789,8 +1818,8 @@ export default function App() {
       </header>
 
       <nav className="tabs main-tabs">
-        {[['feed', '行動'], ['me', '我'],
-          ['chat', '對話紀錄'], ['world', '筆記']].map(([id, label]) => (
+        {[['feed', '行動'], ['chat', '對話'], ['record', '記錄'],
+          ['me', '我'], ['world', '筆記']].map(([id, label]) => (
           <button key={id} type="button"
             className={tab === id ? 'tab active' : 'tab'}
             onClick={() => { endTravelNow(); setTab(id) }}>{label}</button>
@@ -2046,8 +2075,21 @@ export default function App() {
               </div>
             </div>
           )}
+          {pendingDmActions.length > 0 && (
+            <div className="reply-section">
+              <h2 className="feed-title">待回應行動</h2>
+              <div className="feed">
+                {pendingDmActions.map((f) => feedCard(f))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {tab === 'record' && (
+        <section>
           <div className="feed-head">
-            <h2 className="feed-title">行動歷史</h2>
+            <h2 className="feed-title">記錄</h2>
             <button type="button" className="ghost"
               onClick={() => setShowFilterModal(true)}>篩選</button>
           </div>
@@ -2066,21 +2108,10 @@ export default function App() {
               .map((f, i, arr) => {
                 const dateLabel = feedDateLabel(f.at)
                 const showDate = i === 0 || feedDateLabel(arr[i - 1].at) !== dateLabel
-                const cat = FEED_CATEGORIES.find((c) => c.key === feedCategory(f))
                 return (
                   <React.Fragment key={f.id}>
                     {showDate && <h3 className="feed-date">{dateLabel}</h3>}
-                    <article className="card feed-item"
-                      style={{ borderLeft: `4px solid ${cat.color}` }}>
-                      <header>
-                        <strong>{f.author}</strong>
-                        <span><span className="cat-dot" style={{ background: cat.color }} />
-                          {cat.label}{feedCategory(f) === 'green' && feedSub(f) ? ` · ${feedSub(f)}` : ''}
-                          {f.place ? ` · ${f.place}` : ''}
-                          {f.contact ? ` · 同${f.contact}` : ''} · {f.at}</span>
-                      </header>
-                      <p>{f.text}</p>
-                    </article>
+                    {feedCard(f)}
                   </React.Fragment>
                 )
               })}
@@ -2241,7 +2272,7 @@ export default function App() {
 
       {tab === 'chat' && (
         <section className="card">
-          <h2>對話紀錄</h2>
+          <h2>對話</h2>
           {!chatSel ? (
             <>
               <h3>私人訊息</h3>
