@@ -5,6 +5,7 @@ import { snap as snapToRoad, pathfind, initGraph } from './fetch.js'
 initGraph().catch(() => {})
 
 const STORAGE_KEY = 'usaltfarm-state-v2'
+const SHEETS_TEST_URL = 'https://script.google.com/macros/s/AKfycbwmBrOQkMPcle4EWC-2btlu3HXtLblAZ5094hS-ciJ9xyJfz06EVTTSMu1cLPTsOMo4/exec'
 
 const ABILITIES = [
   { key: 'STR', label: '力量 STR' },
@@ -670,6 +671,9 @@ export default function App() {
   const [placePos, setPlacePos] = useState(null)
   const [contact, setContact] = useState('')
   const [budget, setBudget] = useState(0)
+  const [sheetsMsg, setSheetsMsg] = useState('')
+  const [sheetsRows, setSheetsRows] = useState(null)
+  const [sheetsBusy, setSheetsBusy] = useState(false)
   const [jobChoice, setJobChoice] = useState('saltfarm')
   const [jobOther, setJobOther] = useState('')
   const [authTab, setAuthTab] = useState('login')
@@ -1410,6 +1414,36 @@ export default function App() {
     .filter((f) => isPendingReply(f, player.name))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
 
+  async function sheetsRead() {
+    const res = await fetch(SHEETS_TEST_URL)
+    const data = await res.json()
+    if (!data.ok) throw new Error('read failed')
+    setSheetsRows(data.rows)
+    return data.rows
+  }
+
+  async function sheetsTest(write) {
+    setSheetsBusy(true)
+    setSheetsMsg('')
+    try {
+      if (write) {
+        const res = await fetch(SHEETS_TEST_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ name: player.name, message: `frontend test ${new Date().toISOString()}` }),
+        })
+        const data = await res.json()
+        if (!data.ok) throw new Error('write failed')
+      }
+      const rows = await sheetsRead()
+      setSheetsMsg(write ? `寫入成功，讀返 ${rows.length} 行` : `讀取成功，共 ${rows.length} 行`)
+    } catch (err) {
+      setSheetsMsg(`失敗：${err.message}`)
+    } finally {
+      setSheetsBusy(false)
+    }
+  }
+
   function replyTo(f) {
     setActionType(f.type === '交易' ? '交易' : '對話')
     setContact(f.contact || f.author || '')
@@ -1747,6 +1781,17 @@ export default function App() {
                   </React.Fragment>
                 )
               })}
+          </div>
+          <div className="card sheets-test">
+            <h3>Google Sheets 測試</h3>
+            <div className="check-row">
+              <button type="button" className="ghost" disabled={sheetsBusy}
+                onClick={() => sheetsTest(true)}>寫入測試</button>
+              <button type="button" className="ghost" disabled={sheetsBusy}
+                onClick={() => sheetsTest(false)}>讀取測試</button>
+            </div>
+            {sheetsMsg && <p className="fineprint">{sheetsMsg}</p>}
+            {sheetsRows && <pre className="sheets-rows">{JSON.stringify(sheetsRows, null, 2)}</pre>}
           </div>
           {showFilterModal && (
             <div className="modal-backdrop" onClick={() => setShowFilterModal(false)}>
