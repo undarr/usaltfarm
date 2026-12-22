@@ -741,7 +741,13 @@ export default function App() {
     }
   }
 
+  const skipSaveRef = React.useRef(false)
   useEffect(() => {
+    if (skipSaveRef.current) {
+      skipSaveRef.current = false
+      try { localStorage.removeItem(STORAGE_KEY) } catch { /* ignore */ }
+      return
+    }
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)) } catch { /* ignore */ }
   }, [state])
 
@@ -827,8 +833,8 @@ export default function App() {
         goalUpdatedAt: null, lifeEventsUpdatedAt: null, offLimitsUpdatedAt: null, nameUpdatedAt: null,
         job: null, jobLabel: '', workPos: null, currentPos: { lat: homePos.lat, lng: homePos.lng }, contacts: [], registeredAt: formatDate(inGameDate()),
         stats, proficient: [],
-        hp: 100, hpMax: 100, money: 20, lastSleepDate: formatDate(inGameDate()),
-        spirit: 100 + modifier(stats.CON) * 10,
+        hp: 100, hpMax: 100, money: 1000, lastSleepDate: formatDate(inGameDate()),
+        spirit: Math.min(100 + modifier(stats.CON) * 10, 70 + modifier(stats.CON) * 5),
         spiritMax: 100 + modifier(stats.CON) * 10,
         inventory: ['舊棉襖', '鐵鏟', '半個饅頭'],
         myNotes: (Array.isArray(s.notes) ? s.notes : []).map((n, i) => ({
@@ -1431,20 +1437,14 @@ export default function App() {
   return (
     <div className="page">
       <header className="topbar">
-        <button type="button" className="ghost reset-day" title="開發測試用：重置今日"
+        <button type="button" className="ghost reset-day" title="刪除所有本地儲存並登出"
           onClick={() => {
             setWorkState(null)
             setCommuted(false)
-            setState((st) => {
-              const yesterday = new Date(today)
-              yesterday.setDate(yesterday.getDate() - 1)
-              return { ...st, player: { ...st.player, lastWorkDate: null,
-                lastSleepDate: formatDate(yesterday),
-                talkTradeDate: null, talkTradeCount: 0,
-                spirit: spiritMax(st.player), spiritMax: spiritMax(st.player),
-                stamina: undefined } }
-            })
-          }}>↺ 重置今日</button>
+            skipSaveRef.current = true
+            try { localStorage.clear() } catch { /* ignore */ }
+            setState({ player: null, loggedIn: false, feed: [], notes: [] })
+          }}>↺ 重置</button>
         <div>
           <h1>寒港官堂鹽田</h1>
           <p>{formatDate(today)} · {player.name}
