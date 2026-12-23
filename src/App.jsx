@@ -1439,6 +1439,16 @@ export default function App() {
       currentMembers: [player.name, contact],
       speaker: player.name, message: text, respondTo: '', time: entry.at,
     } : null
+    const ahGoEntry = actionType === '搵工' && jobChoice === 'saltfarm' ? {
+      id: `ahgo-${now.getTime()}`, author: '阿高', type: '見工', category: 'green',
+      sub: '搵工', place: '官堂鹽田', contact: player.name,
+      text: roll + bonus >= 15
+        ? `阿高望住${player.name}，點咗兩下頭：「講嘢有條理，手腳又乾淨。鹽田而家正缺人，你聽日就嚟開工啦。人工唔高，但三餐有著落，唔會畀人恰。」佢喺簿上面寫低${player.name}個名，字寫得好端正。`
+        : roll + bonus >= 8
+          ? `阿高打量咗${player.name}一陣，搲吓頭：「嗯……都唔係唔得。鹽田唔養閒人，不過你肯做，我就肯收。聽日嚟開工，先試吓曬鹽，唔啱先再算。」佢喺簿上面寫低${player.name}個名。`
+          : `阿高聽到一半已經皺晒眉，差啲想趕${player.name}走。最後佢嘆咗口氣：「唉，寒港而家咁嘅環境，邊個都唔易。鹽田仲有位，你聽日嚟開工啦——不過我講明，唔好偷懶，我隻眼會望住你。」佢勉勉強強喺簿上面寫低${player.name}個名。`,
+      at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
+    } : null
     const logStamp = `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`
     setState((s) => ({
       ...s,
@@ -1453,7 +1463,7 @@ export default function App() {
             { text: s.player.home || '（未填）', at: logStamp }]
           : s.player.homeLog,
         spirit: spiritOf(s.player) - cost, spiritMax: spiritMax(s.player), stamina: undefined },
-      feed: [entry, ...s.feed.map((f) => (
+      feed: [...(ahGoEntry ? [ahGoEntry] : []), entry, ...s.feed.map((f) => (
         ['對話', '交易'].includes(actionType) && isPendingReply(f, s.player.name)
           && f.type === actionType && (f.author === contact || f.contact === contact)
           ? { ...f, replied: true } : f
