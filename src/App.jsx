@@ -234,7 +234,7 @@ function loadState() {
 
 const SECRET_FIELDS = ['realName', 'gender', 'referredBy', 'whyJoined', 'joinedWhen',
   'birthdate', 'skills', 'goal', 'lifeEvents', 'offLimits',
-  'goalLog', 'lifeEventsLog', 'nameLog']
+  'goalLog', 'lifeEventsLog', 'nameLog', 'skillsLog']
 async function api(body) {
   const res = await fetch(BACKEND_URL, {
     method: 'POST',
@@ -264,6 +264,8 @@ function splitPlayer(player) {
       goalUpdatedAt: p.goalUpdatedAt, lifeEventsUpdatedAt: p.lifeEventsUpdatedAt,
       offLimitsUpdatedAt: p.offLimitsUpdatedAt, nameUpdatedAt: p.nameUpdatedAt,
       sleepStart: p.sleepStart, sleepEnd: p.sleepEnd,
+      jobLog: p.jobLog, homeLog: p.homeLog,
+      skillsUpdatedAt: p.skillsUpdatedAt, skillsUpdatedTs: p.skillsUpdatedTs,
       goalUpdatedTs: p.goalUpdatedTs, lifeEventsUpdatedTs: p.lifeEventsUpdatedTs,
       offLimitsUpdatedTs: p.offLimitsUpdatedTs, nameUpdatedTs: p.nameUpdatedTs,
     },
@@ -1407,10 +1409,19 @@ export default function App() {
       currentMembers: [player.name, contact],
       speaker: player.name, message: text, respondTo: '', time: entry.at,
     } : null
+    const logStamp = `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`
     setState((s) => ({
       ...s,
       chats: chatMessage ? [...(s.chats || []), chatMessage] : (s.chats || []),
       player: { ...s.player, ...jobUpdate, ...posUpdate, ...talkUpdate,
+        jobLog: jobUpdate.jobLabel && jobUpdate.jobLabel !== s.player.jobLabel
+          ? [...(s.player.jobLog || []),
+            { text: s.player.jobLabel || '（未有工作）', at: logStamp }]
+          : s.player.jobLog,
+        homeLog: posUpdate.home && posUpdate.home !== s.player.home
+          ? [...(s.player.homeLog || []),
+            { text: s.player.home || '（未填）', at: logStamp }]
+          : s.player.homeLog,
         spirit: spiritOf(s.player) - cost, spiritMax: spiritMax(s.player), stamina: undefined },
       feed: [entry, ...s.feed.map((f) => (
         ['對話', '交易'].includes(actionType) && isPendingReply(f, s.player.name)
@@ -1470,9 +1481,8 @@ export default function App() {
     const stamp = `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`
     setState((s) => {
       const p = { ...s.player }
-      if (field === 'goal' || field === 'lifeEvents' || field === 'name') {
-        const logKey = field === 'goal' ? 'goalLog'
-          : field === 'lifeEvents' ? 'lifeEventsLog' : 'nameLog'
+      if (['goal', 'lifeEvents', 'name', 'skills'].includes(field)) {
+        const logKey = `${field}Log`
         p[logKey] = [...(p[logKey] || []), { text: p[field], at: p[`${field}UpdatedAt`] || '登記時' }]
       }
       p[field] = editText.trim()
@@ -1903,7 +1913,13 @@ export default function App() {
     setState((s) => ({
       ...s,
       player: accept
-        ? { ...s.player, job: f.job || 'other', jobLabel: label, workPos: f.workPos || s.player.workPos }
+        ? { ...s.player, job: f.job || 'other', jobLabel: label,
+            workPos: f.workPos || s.player.workPos,
+            jobLog: label !== s.player.jobLabel
+              ? [...(s.player.jobLog || []),
+                { text: s.player.jobLabel || '（未有工作）',
+                  at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}` }]
+              : s.player.jobLog }
         : s.player,
       feed: [entry, ...s.feed.map((x) => (x.id === f.id ? { ...x, replied: true } : x))],
     }))
@@ -2037,7 +2053,10 @@ export default function App() {
                           setState((st) => ({
                             ...st,
                             player: { ...st.player, job: null, jobLabel: '',
-                              workPos: null, quitCooldownUntil: Date.now() + 2 * 24 * 3600 * 1000 },
+                              workPos: null, quitCooldownUntil: Date.now() + 2 * 24 * 3600 * 1000,
+                              jobLog: [...(st.player.jobLog || []),
+                                { text: st.player.jobLabel || '（未有工作）',
+                                  at: `${formatDate(today)} ${new Date().toTimeString().slice(0, 5)}` }] },
                             feed: [{
                               id: `q-${Date.now()}`, author: player.name, type: '辭工',
                               place: '', contact: '', text: '我辭咗工。未來兩日，唔可以搵新工。',
@@ -2324,7 +2343,9 @@ export default function App() {
               { label: '出生日期', value: player.birthdate
                 ? `${player.birthdate}（今日你 ${ageOn(player.birthdate, new Date())} 歲，喺${formatDate(today)}，你 ${ageOn(player.birthdate, today)} 歲。）`
                 : '（未填）' },
-              { label: '興趣喜好／生活技能', value: player.skills || '（未填）' },
+              { label: '住址', value: player.home || '（未填）', log: 'homeLog', history: 'home' },
+              { label: '工作', value: player.jobLabel || '（未有工作）', log: 'jobLog', history: 'job' },
+              { label: '興趣喜好／生活技能', value: player.skills || '（未填）', field: 'skills', weekly: true, log: 'skillsLog' },
               { label: '人生目標', value: player.goal || '（未填）', field: 'goal', weekly: true, log: 'goalLog' },
               { label: '人生大事', value: player.lifeEvents || '（未填）', field: 'lifeEvents', weekly: true, log: 'lifeEventsLog' },
               { label: '有冇咩話題唔好掂', value: player.offLimits || '（未填）', field: 'offLimits' },
@@ -2348,9 +2369,9 @@ export default function App() {
                         }
                       }}>Edit</button>
                   )}
-                  {row.log && (player[row.log] || []).length > 0 && (
+                  {row.log && (
                     <button type="button" className="ghost small"
-                      onClick={() => setShowHistory(row.field)}>View record</button>
+                      onClick={() => setShowHistory(row.history || row.field)}>Past records</button>
                   )}
                 </dd>
               </div>
@@ -2360,7 +2381,8 @@ export default function App() {
             <div className="modal-backdrop" onClick={() => setEditField(null)}>
               <div className="modal" onClick={(e) => e.stopPropagation()}>
                 <h3>{{ name: '#817宇宙名稱', goal: '人生目標',
-                  lifeEvents: '人生大事', offLimits: '有冇咩話題唔好掂' }[editField]}</h3>
+                  lifeEvents: '人生大事', offLimits: '有冇咩話題唔好掂',
+                  skills: '興趣喜好／生活技能' }[editField]}</h3>
                 <p className="fineprint">
                   最後更新：{player[`${editField}UpdatedAt`] || '登記時'}
                   {editField !== 'offLimits' && ' · 每星期只可更新一次'}
@@ -2418,12 +2440,15 @@ export default function App() {
             <div className="modal-backdrop" onClick={() => setShowHistory(null)}>
               <div className="modal" onClick={(e) => e.stopPropagation()}>
                 <h3>{{ name: '#817宇宙名稱', goal: '人生目標',
-                  lifeEvents: '人生大事' }[showHistory]} — record</h3>
-                <ul className="history-list">
-                  {[...(player[`${showHistory}Log`] || [])].reverse().map((h, i) => (
-                    <li key={i}><span>{h.at}</span>{h.text || '（未填）'}</li>
-                  ))}
-                </ul>
+                  lifeEvents: '人生大事', skills: '興趣喜好／生活技能',
+                  job: '工作', home: '住址' }[showHistory]} — Past records</h3>
+                {(player[`${showHistory}Log`] || []).length ? (
+                  <ul className="history-list">
+                    {[...(player[`${showHistory}Log`] || [])].reverse().map((h, i) => (
+                      <li key={i}><span>{h.at}</span>{h.text || '（未填）'}</li>
+                    ))}
+                  </ul>
+                ) : <p>冇過去紀錄。</p>}
                 <div className="modal-actions">
                   <button type="button" className="ghost"
                     onClick={() => setShowHistory(null)}>關閉</button>
