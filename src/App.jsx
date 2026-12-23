@@ -193,6 +193,26 @@ function actionCost(player, type) {
   const [base, ability] = ACTION_COSTS[type]
   return Math.max(1, base - Math.max(0, modifier(player?.stats?.[ability] ?? 10)))
 }
+function timeToMinutes(t) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t || '')
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null
+}
+function sleepMinutes(start, end) {
+  const a = timeToMinutes(start); const b = timeToMinutes(end)
+  if (a == null || b == null) return null
+  return (b - a + 1440) % 1440
+}
+function sleepRecovery(start, end) {
+  const mins = sleepMinutes(start, end)
+  return mins == null ? 75 : Math.min(75, Math.floor(mins / 6))
+}
+function sleepTimeError(start, end) {
+  const a = timeToMinutes(start); const b = timeToMinutes(end)
+  if (a == null || b == null) return '請填瞓覺時間同起身時間。'
+  if (!(a < 150 || a >= 720)) return '瞓覺時間要喺凌晨 2:30 之前。'
+  if (!(b > 330 && b <= 720)) return '起身時間要喺朝早 5:30 之後。'
+  return ''
+}
 function transportCost(player, totalDist) {
   const base = Math.min(10, Math.ceil(Math.sqrt(totalDist / 1000)))
   return Math.max(1, base - Math.max(0, modifier(player?.stats?.DEX ?? 10)))
@@ -243,6 +263,7 @@ function splitPlayer(player) {
       lastWorkDate: p.lastWorkDate, quitCooldownUntil: p.quitCooldownUntil,
       goalUpdatedAt: p.goalUpdatedAt, lifeEventsUpdatedAt: p.lifeEventsUpdatedAt,
       offLimitsUpdatedAt: p.offLimitsUpdatedAt, nameUpdatedAt: p.nameUpdatedAt,
+      sleepStart: p.sleepStart, sleepEnd: p.sleepEnd,
       goalUpdatedTs: p.goalUpdatedTs, lifeEventsUpdatedTs: p.lifeEventsUpdatedTs,
       offLimitsUpdatedTs: p.offLimitsUpdatedTs, nameUpdatedTs: p.nameUpdatedTs,
     },
@@ -796,11 +817,13 @@ export default function App() {
   const [form, setForm] = useState({
     name: '', pin: '', realName: '', gender: '', referredBy: '',
     whyJoined: '', joinedWhen: '', birthdate: '', home: '', skills: '',
-    goal: '', lifeEvents: '', offLimits: '',
+    goal: '', lifeEvents: '', offLimits: '', sleepStart: '23:30', sleepEnd: '07:00',
   })
   const [homePos, setHomePos] = useState(null)
   const [validationMissing, setValidationMissing] = useState(null)
   const [editField, setEditField] = useState(null)
+  const [sleepDraft, setSleepDraft] = useState(null)
+  const [sleepMsg, setSleepMsg] = useState('')
   const [editText, setEditText] = useState('')
   const [showHistory, setShowHistory] = useState(null)
   const [checkSkill, setCheckSkill] = useState(SKILLS[13][0])
@@ -1024,7 +1047,7 @@ export default function App() {
       return
     }
     if (player.lastSleepDate === todayStr) return
-    const recover = 70 + modifier(player.stats.CON) * 5
+    const recover = sleepRecovery(player.sleepStart, player.sleepEnd)
     const now = new Date()
     const entry = {
       id: `s-${now.getTime()}`, author: player.name, type: '瞓覺', category: 'green',
@@ -1065,6 +1088,8 @@ export default function App() {
     if (!form.gender) missing.push('真男／女')
     if (!form.birthdate) missing.push('出生日期')
     if (!homePos) missing.push('住邊度（撳地圖揀你屋企）')
+    const sleepErr = sleepTimeError(form.sleepStart, form.sleepEnd)
+    if (sleepErr) missing.push(`瞓覺時間（${sleepErr}）`)
     if (missing.length) { setValidationMissing(missing); return }
     const stats = {}
     ABILITIES.forEach((a, i) => { stats[a.key] = STANDARD_ARRAY[i] })
@@ -1091,12 +1116,14 @@ export default function App() {
         home: homePos.label, homePos: { lat: homePos.lat, lng: homePos.lng }, skills: form.skills.trim(),
         goal: form.goal.trim(), lifeEvents: form.lifeEvents.trim(),
         offLimits: form.offLimits.trim(),
+        sleepStart: form.sleepStart, sleepEnd: form.sleepEnd,
         goalLog: [], lifeEventsLog: [], nameLog: [],
         goalUpdatedAt: null, lifeEventsUpdatedAt: null, offLimitsUpdatedAt: null, nameUpdatedAt: null,
         job: null, jobLabel: '', workPos: null, currentPos: { lat: homePos.lat, lng: homePos.lng }, contacts: [], registeredAt: formatDate(inGameDate()),
         stats, proficient: [],
         hp: 100, hpMax: 100, money: 1000, lastSleepDate: formatDate(inGameDate()),
-        spirit: Math.min(100 + modifier(stats.CON) * 10, 70 + modifier(stats.CON) * 5),
+        spirit: Math.min(100 + modifier(stats.CON) * 10,
+          sleepRecovery(form.sleepStart, form.sleepEnd)),
         spiritMax: 100 + modifier(stats.CON) * 10,
         inventory: STARTER_INVENTORY.map((i) => ({ ...i })),
         myNotes: [],
@@ -1567,6 +1594,23 @@ export default function App() {
                 )}
               </div>
               <div className="form-field">
+                <span>你通常幾點瞓覺、幾點起身？ <span className="req">*</span></span>
+                <div className="check-row">
+                  <input type="time" value={form.sleepStart} aria-label="瞓覺時間"
+                    onChange={(e) => setForm({ ...form, sleepStart: e.target.value })} />
+                  <span>至</span>
+                  <input type="time" value={form.sleepEnd} aria-label="起身時間"
+                    onChange={(e) => setForm({ ...form, sleepEnd: e.target.value })} />
+                </div>
+                <p className="fineprint">
+                  瞓覺要喺凌晨 2:30 之前開始，起身要喺朝早 5:30 之後。
+                  每瞓 6 分鐘恢復 1 精神，最多恢復 75
+                  {sleepTimeError(form.sleepStart, form.sleepEnd)
+                    ? `。${sleepTimeError(form.sleepStart, form.sleepEnd)}`
+                    : `，你會恢復 ${sleepRecovery(form.sleepStart, form.sleepEnd)} 精神。`}
+                </p>
+              </div>
+              <div className="form-field">
                 <span>你喺{formatDate(today)}住邊度？撳地圖揀你屋企 <span className="req">*</span></span>
                 <HomeMap homePos={homePos} onPick={setHomePos} />
               </div>
@@ -1912,7 +1956,7 @@ export default function App() {
             </div>
             <div className="check-row">
               <strong>⚡ 精神 {spiritOf(player)}/{spiritMax(player)}</strong>
-              <span className="fineprint">每晚自動2am返屋企瞓覺，恢復 75 精神，翌日5:30起身。瞓覺期間不能進行任何活動。</span>
+              <span className="fineprint">每晚{player.sleepStart || '23:30'}瞓覺、{player.sleepEnd || '07:00'}起身，恢復 {sleepRecovery(player.sleepStart, player.sleepEnd)} 精神（每 6 分鐘 1 點，上限 75）。</span>
             </div>
             <div className="stamina-bar">
               <div className="stamina-reserve" style={{
@@ -2266,6 +2310,43 @@ export default function App() {
           </p>
           <p className="fineprint">橙色 = 喺身上，綠色 = 喺屋企。返到屋企，喺行動頁面出發之前先可以揀帶咩。</p>
           {itemPills(false)}
+          <h3>瞓覺時間</h3>
+          <p>{player.sleepStart || '23:30'} 至 {player.sleepEnd || '07:00'}
+            （每晚恢復 {sleepRecovery(player.sleepStart, player.sleepEnd)} 精神）</p>
+          {sleepDraft ? (
+            <>
+              <div className="check-row">
+                <input type="time" value={sleepDraft.start} aria-label="瞓覺時間"
+                  onChange={(e) => setSleepDraft({ ...sleepDraft, start: e.target.value })} />
+                <span>至</span>
+                <input type="time" value={sleepDraft.end} aria-label="起身時間"
+                  onChange={(e) => setSleepDraft({ ...sleepDraft, end: e.target.value })} />
+              </div>
+              <p className="fineprint">
+                瞓覺要喺凌晨 2:30 之前開始，起身要喺朝早 5:30 之後。
+                每瞓 6 分鐘恢復 1 精神，最多 75
+                {sleepTimeError(sleepDraft.start, sleepDraft.end)
+                  ? `。${sleepTimeError(sleepDraft.start, sleepDraft.end)}`
+                  : `，會恢復 ${sleepRecovery(sleepDraft.start, sleepDraft.end)} 精神。`}
+              </p>
+              {sleepMsg && <p className="error">{sleepMsg}</p>}
+              <div className="check-row">
+                <button type="button" className="primary" onClick={() => {
+                  const err = sleepTimeError(sleepDraft.start, sleepDraft.end)
+                  if (err) { setSleepMsg(err); return }
+                  setState((st) => ({ ...st, player: { ...st.player,
+                    sleepStart: sleepDraft.start, sleepEnd: sleepDraft.end } }))
+                  setSleepDraft(null); setSleepMsg('')
+                }}>儲存</button>
+                <button type="button" className="ghost"
+                  onClick={() => { setSleepDraft(null); setSleepMsg('') }}>取消</button>
+              </div>
+            </>
+          ) : (
+            <button type="button" className="ghost" onClick={() => setSleepDraft({
+              start: player.sleepStart || '23:30', end: player.sleepEnd || '07:00',
+            })}>更改瞓覺時間</button>
+          )}
           <h3>登記資料</h3>
           <dl className="reg-list">
             <div><dt>真名</dt><dd>{player.realName || '（未填）'}</dd></div>
@@ -2334,7 +2415,7 @@ export default function App() {
           <div className="spirit-sticky">
             <div className="check-row">
               <strong>⚡ 精神 {spiritOf(player)}/{spiritMax(player)}</strong>
-              <span className="fineprint">每晚自動2am返屋企瞓覺，恢復 75 精神，翌日5:30起身。瞓覺期間不能進行任何活動。</span>
+              <span className="fineprint">每晚{player.sleepStart || '23:30'}瞓覺、{player.sleepEnd || '07:00'}起身，恢復 {sleepRecovery(player.sleepStart, player.sleepEnd)} 精神（每 6 分鐘 1 點，上限 75）。</span>
             </div>
             <div className="stamina-bar">
               <div className="stamina-fill" style={{
