@@ -1604,10 +1604,10 @@ export default function App() {
                 </div>
                 <p className="fineprint">
                   瞓覺要喺晚上 8:00 至凌晨 2:30 之間開始，起身要喺朝早 5:30 至中午 12:00 之間。
-                  每瞓 6 分鐘恢復 1 精神，最多恢復 75
+                  每瞓 6 分鐘恢復 1 精神，最多恢復 75。
                   {sleepTimeError(form.sleepStart, form.sleepEnd)
-                    ? `。${sleepTimeError(form.sleepStart, form.sleepEnd)}`
-                    : `，你會恢復 ${sleepRecovery(form.sleepStart, form.sleepEnd)} 精神。`}
+                    ? sleepTimeError(form.sleepStart, form.sleepEnd)
+                    : `你會恢復 ${sleepRecovery(form.sleepStart, form.sleepEnd)} 精神。`}
                 </p>
               </div>
               <div className="form-field">
@@ -2324,10 +2324,10 @@ export default function App() {
               </div>
               <p className="fineprint">
                 瞓覺要喺晚上 8:00 至凌晨 2:30 之間開始，起身要喺朝早 5:30 至中午 12:00 之間。
-                每瞓 6 分鐘恢復 1 精神，最多 75
+                每瞓 6 分鐘恢復 1 精神，最多恢復 75。
                 {sleepTimeError(sleepDraft.start, sleepDraft.end)
-                  ? `。${sleepTimeError(sleepDraft.start, sleepDraft.end)}`
-                  : `，會恢復 ${sleepRecovery(sleepDraft.start, sleepDraft.end)} 精神。`}
+                  ? sleepTimeError(sleepDraft.start, sleepDraft.end)
+                  : `會恢復 ${sleepRecovery(sleepDraft.start, sleepDraft.end)} 精神。`}
               </p>
               {sleepMsg && <p className="error">{sleepMsg}</p>}
               <div className="check-row">
