@@ -1229,9 +1229,10 @@ export default function App() {
     : player?.workPos
   const routeFrom = !player ? null
     : actionType === '搵工' ? player.homePos
-    : ['工作', '社交', '探索'].includes(actionType) ? player.currentPos : null
+    : ['工作', '社交', '探索', '休息'].includes(actionType) ? player.currentPos : null
   const routeTo = !player ? null
     : actionType === '搵工' || actionType === '工作' ? officePos
+    : actionType === '休息' ? player.homePos
     : ['社交', '探索'].includes(actionType) ? placePos : null
   const routeKey = routeFrom && routeTo
     ? `${actionType}|${routeFrom.lat},${routeFrom.lng}|${routeTo.lat},${routeTo.lng}` : ''
@@ -1255,7 +1256,7 @@ export default function App() {
   }, [routeKey])
   const shownRoute = travelAnim ? travelAnim.route
     : frozenRoute && frozenRoute.actionType === actionType
-      && ['社交', '探索', '工作'].includes(actionType) ? frozenRoute.route
+      && ['社交', '探索', '工作', '休息'].includes(actionType) ? frozenRoute.route
     : routeInfo && routeInfo.key === routeKey ? routeInfo : null
   const previewCost = !player ? 0
     : actionType === '搬屋'
@@ -2049,7 +2050,8 @@ export default function App() {
             <h2>行動</h2>
             <div className="tabs">
               {actionTypes.map((t) => (
-                <button key={t} type="button" disabled={t === '搬屋'}
+                <button key={t} type="button"
+                  disabled={t === '搬屋' || (napping && t !== '休息')}
                   className={actionType === t ? 'tab active' : 'tab'}
                   onClick={() => { endTravelNow(); setActionType(t); setPlace(''); setPlacePos(null); setFrozenRoute(null) }}>{t}</button>
               ))}
@@ -2234,6 +2236,8 @@ export default function App() {
             )}
             {actionType === '休息' && (
               <div>
+                <PinMap value={player.home || ''} onChange={() => {}} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} readOnly hideLabel route={shownRoute} routeColor="#2563eb" animate={travelAnim} onAnimationDone={travelDone} />
+                {!atHome && routeLine('返屋企：')}
                 {napping ? (
                   <p>😴 休息緊，{new Date(player.napUntil).toTimeString().slice(0, 5)} 起身
                     （仲有 {Math.max(1, Math.ceil((player.napUntil - nowTick) / 60000))} 分鐘）。
