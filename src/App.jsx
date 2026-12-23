@@ -213,6 +213,16 @@ function sleepTimeError(start, end) {
   if (!(b > 330 && b <= 720)) return '起身時間要喺朝早 5:30 之後。'
   return ''
 }
+function nextSleepStart(player, now = new Date()) {
+  const mins = timeToMinutes(player?.sleepStart || '23:30')
+  const d = new Date(now)
+  d.setHours(Math.floor(mins / 60), mins % 60, 0, 0)
+  if (d <= now) d.setDate(d.getDate() + 1)
+  return d
+}
+function napDeadline(player, now = new Date()) {
+  return new Date(nextSleepStart(player, now).getTime() - 2 * 3600 * 1000)
+}
 function transportCost(player, totalDist) {
   const base = Math.min(10, Math.ceil(Math.sqrt(totalDist / 1000)))
   return Math.max(1, base - Math.max(0, modifier(player?.stats?.DEX ?? 10)))
@@ -265,6 +275,7 @@ function splitPlayer(player) {
       offLimitsUpdatedAt: p.offLimitsUpdatedAt, nameUpdatedAt: p.nameUpdatedAt,
       sleepStart: p.sleepStart, sleepEnd: p.sleepEnd,
       jobLog: p.jobLog, homeLog: p.homeLog,
+      lastNapDate: p.lastNapDate, napUntil: p.napUntil, napHeal: p.napHeal,
       skillsUpdatedAt: p.skillsUpdatedAt, skillsUpdatedTs: p.skillsUpdatedTs,
       goalUpdatedTs: p.goalUpdatedTs, lifeEventsUpdatedTs: p.lifeEventsUpdatedTs,
       offLimitsUpdatedTs: p.offLimitsUpdatedTs, nameUpdatedTs: p.nameUpdatedTs,
@@ -825,6 +836,8 @@ export default function App() {
   const [validationMissing, setValidationMissing] = useState(null)
   const [editField, setEditField] = useState(null)
   const [sleepDraft, setSleepDraft] = useState(null)
+  const [napMinutes, setNapMinutes] = useState(60)
+  const [nowTick, setNowTick] = useState(Date.now())
   const [sleepMsg, setSleepMsg] = useState('')
   const [editText, setEditText] = useState('')
   const [showHistory, setShowHistory] = useState(null)
@@ -988,6 +1001,22 @@ export default function App() {
   const atWork = !!(player?.currentPos && player?.workPos
     && Math.abs(player.currentPos.lat - player.workPos.lat) < 0.0005
     && Math.abs(player.currentPos.lng - player.workPos.lng) < 0.0005)
+  const napping = !!(player?.napUntil && nowTick < player.napUntil)
+  useEffect(() => {
+    if (!player?.napUntil) return undefined
+    const timer = setInterval(() => setNowTick(Date.now()), 20000)
+    return () => clearInterval(timer)
+  }, [player?.napUntil])
+  useEffect(() => {
+    if (!player?.napUntil || nowTick < player.napUntil) return
+    const heal = player.napHeal || 0
+    setState((st) => {
+      if (!st.player?.napUntil || Date.now() < st.player.napUntil) return st
+      return { ...st, player: { ...st.player, napUntil: null, napHeal: 0,
+        spirit: Math.min(spiritMax(st.player), spiritOf(st.player) + heal),
+        spiritMax: spiritMax(st.player), stamina: undefined } }
+    })
+  }, [player?.napUntil, nowTick])
   function toggleItemPlace(item) {
     if (item.place === 'home'
       && selfWeight(player) + item.weight > carryLimit(player)) {
@@ -1075,8 +1104,8 @@ export default function App() {
   const mainContacts = contacts.filter((c) => c.main)
   const otherContacts = contacts.filter((c) => !c.main)
   const actionTypes = player?.job
-    ? ['工作', '社交', '探索', '搬屋']
-    : ['搵工', '社交', '探索', '搬屋']
+    ? ['工作', '社交', '探索', '休息', '搬屋']
+    : ['搵工', '社交', '探索', '休息', '搬屋']
 
   async function createCharacter(e) {
     e.preventDefault()
@@ -1288,7 +1317,7 @@ export default function App() {
   }
   async function submitAction(e) {
     e.preventDefault()
-    if (busy) return
+    if (busy || napping) return
     setActionError('')
     if (actionType === '搵工' && player.quitCooldownUntil
       && Date.now() < player.quitCooldownUntil) return
@@ -1432,6 +1461,7 @@ export default function App() {
     if (actionType === '搵工' && jobChoice === 'saltfarm') setActionType('工作')
   }
   function submitChat(type) {
+    if (napping) { setActionError('休息緊，瞓醒先可以做嘢。'); return }
     const text = chatText.trim()
     if (!text || !chatSel) return
     const todayStr = formatDate(today)
@@ -1678,8 +1708,65 @@ export default function App() {
     )
   }
   const SALARIES = { saltfarm: 30, shiu: 80, lau: 70, wut: 60, cheung: 70, melexia: 100, other: 40 }
+  async function goHomeForNap() {
+    if (busy || napping || atHome || !player.homePos) return
+    setBusy(true)
+    let route = null
+    try { route = await routeBetween(player.currentPos, player.homePos) } catch { route = null }
+    setBusy(false)
+    if (!route) { setActionError('搵唔到返屋企嘅路，冇扣精神。'); return }
+    route = { ...route, travel: transportCost(player, route.totalDist) }
+    if (spiritOf(player) < route.travel) {
+      setActionError(`精神唔夠返屋企（交通 ${route.travel}，你得返 ${spiritOf(player)}）。`)
+      return
+    }
+    setActionError('')
+    setBusy(true)
+    await playTravel(route, route.travel)
+    setBusy(false)
+    const now = new Date()
+    const entry = {
+      id: `c-${now.getTime()}`, author: player.name, type: '交通', category: 'green', sub: '休息',
+      place: player.home || '', contact: '',
+      text: `我返到屋企。（路程 ${routeKm(route.totalDist)}，交通精神 -${route.travel}）`,
+      at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
+    }
+    setState((st) => ({ ...st,
+      player: { ...st.player, currentPos: st.player.homePos,
+        spirit: spiritOf(st.player) - route.travel,
+        spiritMax: spiritMax(st.player), stamina: undefined },
+      feed: [entry, ...st.feed] }))
+  }
+  function startNap(minutes = napMinutes) {
+    if (napping || !atHome) return
+    const now = new Date()
+    const todayStr = formatDate(today)
+    if (player.lastNapDate === todayStr) {
+      setActionError('今日已經休息過，聽日先可以再休息。'); return
+    }
+    const deadline = napDeadline(player, now)
+    const maxMinutes = Math.floor((deadline - now) / 60000)
+    if (minutes < 60 || minutes > maxMinutes) {
+      setActionError('休息要至少 1 小時，同埋要喺夜晚瞓覺時間 2 小時之前完。')
+      return
+    }
+    const heal = Math.min(60, Math.floor(minutes / 10))
+    const until = now.getTime() + minutes * 60000
+    const endTime = new Date(until).toTimeString().slice(0, 5)
+    const entry = {
+      id: `nap-${now.getTime()}`, author: player.name, type: '休息', category: 'green',
+      sub: '休息', place: player.home || '', contact: '',
+      text: `我喺屋企休息 ${Math.floor(minutes / 60)} 小時${minutes % 60 ? ` ${minutes % 60} 分鐘` : ''}，${endTime} 起身，精神恢復 ${heal}。`,
+      at: `${todayStr} ${now.toTimeString().slice(0, 5)}`, dice: null,
+    }
+    setActionError('')
+    setNowTick(Date.now())
+    setState((st) => ({ ...st,
+      player: { ...st.player, lastNapDate: todayStr, napUntil: until, napHeal: heal },
+      feed: [entry, ...st.feed] }))
+  }
   async function goToWork() {
-    if (busy || !player.workPos) return
+    if (busy || napping || !player.workPos) return
     let route = shownRoute && !shownRoute.loading && !shownRoute.error ? shownRoute : null
     if (!route) {
       setBusy(true)
@@ -1717,7 +1804,7 @@ export default function App() {
     setCommuted(true)
   }
   function startWork() {
-    if (busy) return
+    if (busy || napping) return
     const totalCost = actionCost(player, '工作')
     if (spiritOf(player) < totalCost) {
       setActionError(`精神唔夠開工（需要 ${totalCost}，你得返 ${spiritOf(player)}）。瞓一覺聽日會恢復。`)
@@ -1895,6 +1982,7 @@ export default function App() {
   }
 
   function answerJobOffer(f, accept) {
+    if (napping) return
     const now = new Date()
     const label = f.jobLabel || f.author || '新工作'
     const entry = {
@@ -1950,6 +2038,10 @@ export default function App() {
         ))}
       </nav>
       {syncMsg && <p className="error">{syncMsg}</p>}
+      {napping && (
+        <p className="error">😴 休息緊，{new Date(player.napUntil).toTimeString().slice(0, 5)} 起身，
+          休息期間唔可以做任何嘢。</p>
+      )}
 
       {tab === 'feed' && (
         <section>
@@ -1980,7 +2072,9 @@ export default function App() {
             {actionError && <p className="error">{actionError}</p>}
             {spiritShort && <p className="error">精神唔夠（包括返屋企路程）</p>}
             <p className="fineprint">
-              {actionType === '搬屋'
+              {actionType === '休息'
+                ? '返屋企休息，每 10 分鐘恢復 1 精神，最多恢復 60，每日一次'
+                : actionType === '搬屋'
                 ? '搬屋需要 5 次交通嘅精神，按路程長度計'
                 : ['工作', '社交', '探索'].includes(actionType)
                   ? `${actionType}需要 ${actionCost(player, actionType)} 精神，交通另計（按路程長度）`
@@ -2138,7 +2232,50 @@ export default function App() {
                 )}
               </div>
             )}
-            {!['工作', '搵工'].includes(actionType) && (
+            {actionType === '休息' && (
+              <div>
+                {napping ? (
+                  <p>😴 休息緊，{new Date(player.napUntil).toTimeString().slice(0, 5)} 起身
+                    （仲有 {Math.max(1, Math.ceil((player.napUntil - nowTick) / 60000))} 分鐘）。
+                    休息期間唔可以做任何嘢。</p>
+                ) : player.lastNapDate === formatDate(today) ? (
+                  <p>今日已經休息過，聽日先可以再休息。</p>
+                ) : !atHome ? (
+                  <>
+                    <p>先返屋企，先可以休息。</p>
+                    <button type="button" className="primary" onClick={goHomeForNap}
+                      disabled={busy}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : '返屋企'}</button>
+                  </>
+                ) : (() => {
+                  const maxMinutes = Math.floor((napDeadline(player) - Date.now()) / 60000)
+                  if (maxMinutes < 60) {
+                    return <p>而家太夜，休息要喺夜晚瞓覺時間（{player.sleepStart || '23:30'}）2 小時之前完，
+                      唔夠 1 小時，今日休息唔到。</p>
+                  }
+                  const capped = Math.min(napMinutes, maxMinutes)
+                  return (
+                    <>
+                      <label>
+                        休息幾耐？{Math.floor(capped / 60)} 小時{capped % 60 ? ` ${capped % 60} 分鐘` : ''}
+                        （恢復 {Math.min(60, Math.floor(capped / 10))} 精神）
+                        <input type="range" min="60" max={maxMinutes} step="10"
+                          value={capped}
+                          onChange={(e) => setNapMinutes(Number(e.target.value))} />
+                      </label>
+                      <p className="fineprint">
+                        至少 1 小時，要喺夜晚瞓覺時間 2 小時之前完
+                        （最遲 {napDeadline(player).toTimeString().slice(0, 5)} 起身）。
+                        每 10 分鐘恢復 1 精神，最多恢復 60。每日只可以休息一次，
+                        休息期間唔可以做任何嘢。
+                      </p>
+                      <button type="button" className="primary"
+                        onClick={() => startNap(capped)}>開始休息</button>
+                    </>
+                  )
+                })()}
+              </div>
+            )}
+            {!['工作', '搵工', '休息'].includes(actionType) && (
               <>
                 <label>
                   {actionType === '搬屋' ? ''
