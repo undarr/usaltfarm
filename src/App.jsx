@@ -2310,102 +2310,127 @@ export default function App() {
           </p>
           <p className="fineprint">橙色 = 喺身上，綠色 = 喺屋企。返到屋企，喺行動頁面出發之前先可以揀帶咩。</p>
           {itemPills(false)}
-          <h3>瞓覺時間</h3>
-          <p>{player.sleepStart || '23:30'} 至 {player.sleepEnd || '07:00'}
-            （每晚恢復 {sleepRecovery(player.sleepStart, player.sleepEnd)} 精神）</p>
-          {sleepDraft ? (
-            <>
-              <div className="check-row">
-                <input type="time" value={sleepDraft.start} aria-label="瞓覺時間"
-                  onChange={(e) => setSleepDraft({ ...sleepDraft, start: e.target.value })} />
-                <span>至</span>
-                <input type="time" value={sleepDraft.end} aria-label="起身時間"
-                  onChange={(e) => setSleepDraft({ ...sleepDraft, end: e.target.value })} />
-              </div>
-              <p className="fineprint">
-                瞓覺要喺晚上 8:00 至凌晨 2:30 之間開始，起身要喺朝早 5:30 至中午 12:00 之間。
-                每瞓 6 分鐘恢復 1 精神，最多恢復 75。
-                {sleepTimeError(sleepDraft.start, sleepDraft.end)
-                  ? sleepTimeError(sleepDraft.start, sleepDraft.end)
-                  : `會恢復 ${sleepRecovery(sleepDraft.start, sleepDraft.end)} 精神。`}
-              </p>
-              {sleepMsg && <p className="error">{sleepMsg}</p>}
-              <div className="check-row">
-                <button type="button" className="primary" onClick={() => {
-                  const err = sleepTimeError(sleepDraft.start, sleepDraft.end)
-                  if (err) { setSleepMsg(err); return }
-                  setState((st) => ({ ...st, player: { ...st.player,
-                    sleepStart: sleepDraft.start, sleepEnd: sleepDraft.end } }))
-                  setSleepDraft(null); setSleepMsg('')
-                }}>儲存</button>
-                <button type="button" className="ghost"
-                  onClick={() => { setSleepDraft(null); setSleepMsg('') }}>取消</button>
-              </div>
-            </>
-          ) : (
-            <button type="button" className="ghost" onClick={() => setSleepDraft({
-              start: player.sleepStart || '23:30', end: player.sleepEnd || '07:00',
-            })}>更改瞓覺時間</button>
-          )}
           <h3>登記資料</h3>
           <dl className="reg-list">
-            <div><dt>真名</dt><dd>{player.realName || '（未填）'}</dd></div>
-            <div><dt>真男／女</dt><dd>{player.gender}</dd></div>
-            <div><dt>邊個帶你入鹽田</dt><dd>{player.referredBy || '（未填）'}</dd></div>
-            <div><dt>點解當初會入鹽田</dt><dd>{player.whyJoined || '（未填）'}</dd></div>
-            <div><dt>幾時入鹽田</dt><dd>{player.joinedWhen || '（未填）'}</dd></div>
-            <div><dt>出生日期</dt><dd>{player.birthdate || '（未填）'}{player.birthdate ? `（今日你 ${ageOn(player.birthdate, new Date())} 歲，喺${formatDate(today)}，你 ${ageOn(player.birthdate, today)} 歲。）` : ''}</dd></div>
-            <div><dt>興趣喜好／生活技能</dt><dd>{player.skills || '（未填）'}</dd></div>
+            {[
+              { label: '#817宇宙名稱', value: player.name, field: 'name', weekly: true, log: 'nameLog' },
+              { label: '真名', value: player.realName || '（未填）' },
+              { label: '真男／女', value: player.gender },
+              { label: '瞓覺時間', sleep: true,
+                value: `${player.sleepStart || '23:30'} 至 ${player.sleepEnd || '07:00'}（每晚恢復 ${sleepRecovery(player.sleepStart, player.sleepEnd)} 精神）` },
+              { label: '邊個帶你入鹽田', value: player.referredBy || '（未填）' },
+              { label: '點解當初會入鹽田', value: player.whyJoined || '（未填）' },
+              { label: '幾時入鹽田', value: player.joinedWhen || '（未填）' },
+              { label: '出生日期', value: player.birthdate
+                ? `${player.birthdate}（今日你 ${ageOn(player.birthdate, new Date())} 歲，喺${formatDate(today)}，你 ${ageOn(player.birthdate, today)} 歲。）`
+                : '（未填）' },
+              { label: '興趣喜好／生活技能', value: player.skills || '（未填）' },
+              { label: '人生目標', value: player.goal || '（未填）', field: 'goal', weekly: true, log: 'goalLog' },
+              { label: '人生大事', value: player.lifeEvents || '（未填）', field: 'lifeEvents', weekly: true, log: 'lifeEventsLog' },
+              { label: '有冇咩話題唔好掂', value: player.offLimits || '（未填）', field: 'offLimits' },
+            ].map((row) => (
+              <div key={row.label}>
+                <dt>{row.label}</dt>
+                <dd className="reg-value">{row.value}</dd>
+                <dd className="reg-actions">
+                  {(row.field || row.sleep) && (
+                    <button type="button" className="ghost small"
+                      disabled={row.weekly && !canUpdateWeekly(row.field)}
+                      title={row.weekly && !canUpdateWeekly(row.field) ? '每星期只可更新一次' : ''}
+                      onClick={() => {
+                        if (row.sleep) {
+                          setSleepDraft({ start: player.sleepStart || '23:30',
+                            end: player.sleepEnd || '07:00' })
+                          setSleepMsg('')
+                        } else {
+                          setEditField(row.field)
+                          setEditText(player[row.field] || '')
+                        }
+                      }}>Edit</button>
+                  )}
+                  {row.log && (player[row.log] || []).length > 0 && (
+                    <button type="button" className="ghost small"
+                      onClick={() => setShowHistory(row.field)}>View record</button>
+                  )}
+                </dd>
+              </div>
+            ))}
           </dl>
-          {[['name', '#817宇宙名稱', true], ['goal', '人生目標', true], ['lifeEvents', '人生大事', true],
-            ['offLimits', '有冇咩話題唔好掂', false]].map(([field, label, weekly]) => (
-            <div key={field} className="editable-field">
-              <h3>{label}</h3>
-              <p>{player[field] || '（未填）'}</p>
-              <p className="fineprint">
-                最後更新：{player[`${field}UpdatedAt`] || '登記時'}
-                ' · 每星期只可更新一次'
-              </p>
-              {editField === field ? (
-                <>
-                  {field === 'name' ? (
-                    <input value={editText}
-                      onChange={(e) => setEditText(e.target.value)} />
-                  ) : (
-                    <textarea value={editText} rows={3}
-                      onChange={(e) => setEditText(e.target.value)} />
-                  )}
-                  <div className="check-row">
-                    <button type="button" className="primary"
-                      onClick={() => updateField(field)}>儲存</button>
-                    <button type="button" className="ghost"
-                      onClick={() => setEditField(null)}>取消</button>
-                  </div>
-                </>
-              ) : (
-                <div className="check-row">
+          {editField && (
+            <div className="modal-backdrop" onClick={() => setEditField(null)}>
+              <div className="modal" onClick={(e) => e.stopPropagation()}>
+                <h3>{{ name: '#817宇宙名稱', goal: '人生目標',
+                  lifeEvents: '人生大事', offLimits: '有冇咩話題唔好掂' }[editField]}</h3>
+                <p className="fineprint">
+                  最後更新：{player[`${editField}UpdatedAt`] || '登記時'}
+                  {editField !== 'offLimits' && ' · 每星期只可更新一次'}
+                </p>
+                {editField === 'name' ? (
+                  <input value={editText} autoFocus
+                    onChange={(e) => setEditText(e.target.value)} />
+                ) : (
+                  <textarea value={editText} rows={4} autoFocus
+                    onChange={(e) => setEditText(e.target.value)} />
+                )}
+                <div className="modal-actions check-row">
                   <button type="button" className="ghost"
-                    disabled={!canUpdateWeekly(field)}
-                    onClick={() => { setEditField(field); setEditText(player[field] || '') }}>
-                    更新{label}
-                  </button>
-                  {weekly && (player[`${field}Log`] || []).length > 0 && (
-                    <button type="button" className="ghost"
-                      onClick={() => setShowHistory(showHistory === field ? null : field)}>
-                      睇返之前嘅版本
-                    </button>
-                  )}
+                    onClick={() => setEditField(null)}>取消</button>
+                  <button type="button" className="primary"
+                    onClick={() => { updateField(editField); setEditField(null) }}>儲存</button>
                 </div>
-              )}
-              {showHistory === field && (
+              </div>
+            </div>
+          )}
+          {sleepDraft && (
+            <div className="modal-backdrop" onClick={() => setSleepDraft(null)}>
+              <div className="modal" onClick={(e) => e.stopPropagation()}>
+                <h3>瞓覺時間</h3>
+                <div className="check-row">
+                  <input type="time" value={sleepDraft.start} aria-label="瞓覺時間"
+                    onChange={(e) => setSleepDraft({ ...sleepDraft, start: e.target.value })} />
+                  <span>至</span>
+                  <input type="time" value={sleepDraft.end} aria-label="起身時間"
+                    onChange={(e) => setSleepDraft({ ...sleepDraft, end: e.target.value })} />
+                </div>
+                <p className="fineprint">
+                  瞓覺要喺晚上 8:00 至凌晨 2:30 之間開始，起身要喺朝早 5:30 至中午 12:00 之間。
+                  每瞓 6 分鐘恢復 1 精神，最多恢復 75。
+                  {sleepTimeError(sleepDraft.start, sleepDraft.end)
+                    ? sleepTimeError(sleepDraft.start, sleepDraft.end)
+                    : `會恢復 ${sleepRecovery(sleepDraft.start, sleepDraft.end)} 精神。`}
+                </p>
+                {sleepMsg && <p className="error">{sleepMsg}</p>}
+                <div className="modal-actions check-row">
+                  <button type="button" className="ghost"
+                    onClick={() => { setSleepDraft(null); setSleepMsg('') }}>取消</button>
+                  <button type="button" className="primary" onClick={() => {
+                    const err = sleepTimeError(sleepDraft.start, sleepDraft.end)
+                    if (err) { setSleepMsg(err); return }
+                    setState((st) => ({ ...st, player: { ...st.player,
+                      sleepStart: sleepDraft.start, sleepEnd: sleepDraft.end } }))
+                    setSleepDraft(null); setSleepMsg('')
+                  }}>儲存</button>
+                </div>
+              </div>
+            </div>
+          )}
+          {showHistory && (
+            <div className="modal-backdrop" onClick={() => setShowHistory(null)}>
+              <div className="modal" onClick={(e) => e.stopPropagation()}>
+                <h3>{{ name: '#817宇宙名稱', goal: '人生目標',
+                  lifeEvents: '人生大事' }[showHistory]} — record</h3>
                 <ul className="history-list">
-                  {[...(player[`${field}Log`] || [])].reverse().map((h, i) => (
+                  {[...(player[`${showHistory}Log`] || [])].reverse().map((h, i) => (
                     <li key={i}><span>{h.at}</span>{h.text || '（未填）'}</li>
                   ))}
                 </ul>
-              )}
+                <div className="modal-actions">
+                  <button type="button" className="ghost"
+                    onClick={() => setShowHistory(null)}>關閉</button>
+                </div>
+              </div>
             </div>
-          ))}
+          )}
         </section>
       )}
 
