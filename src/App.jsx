@@ -1405,9 +1405,11 @@ export default function App() {
       text += `（舊屋新屋來回搬 5 次，單程 ${routeKm(route.totalDist)}，精神 -${cost}）`
     }
     const ACTION_SKILLS = {
-      '搵工': '遊說 Persuasion', '社交': '洞悉 Insight', '探索': '察覺 Perception',
+      '社交': '洞悉 Insight', '探索': '察覺 Perception',
     }
-    const skillName = ACTION_SKILLS[actionType]
+    const skillName = actionType === '搵工'
+      ? (jobChoice === 'saltfarm' ? '遊說 Persuasion' : '察覺 Perception')
+      : ACTION_SKILLS[actionType]
     const skillAbility = skillName
       ? SKILLS.find(([n]) => n === skillName)[1] : null
     const roll = 1 + Math.floor(Math.random() * 20)
@@ -2115,7 +2117,7 @@ export default function App() {
                   && Date.now() < player.quitCooldownUntil && (
                   <p className="error">你啱啱辭工，未來兩日唔可以搵新工。等冷靜期過咗先再嚟。</p>
                 )}
-                <button type="submit" className="primary" disabled={busy || spiritShort || napping}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : '提交搵工'}</button>
+                <button type="submit" className="primary" disabled={busy || spiritShort || napping}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : jobChoice === 'saltfarm' ? '去見工' : '去搵工'}</button>
               </>
             )}
             {['社交', '探索', '搬屋'].includes(actionType) && (<>
@@ -2296,7 +2298,7 @@ export default function App() {
                       onChange={(e) => setBudget(Number(e.target.value))} />
                   </label>
                 )}
-                <button type="submit" className="primary" disabled={busy || spiritShort || napping}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : `提交${actionType}`}</button>
+                <button type="submit" className="primary" disabled={busy || spiritShort || napping}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : `去${actionType}`}</button>
               </>
             )}
           </form>
