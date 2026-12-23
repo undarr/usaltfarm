@@ -2050,8 +2050,7 @@ export default function App() {
             <h2>行動</h2>
             <div className="tabs">
               {actionTypes.map((t) => (
-                <button key={t} type="button"
-                  disabled={t === '搬屋' || (napping && t !== '休息')}
+                <button key={t} type="button" disabled={t === '搬屋'}
                   className={actionType === t ? 'tab active' : 'tab'}
                   onClick={() => { endTravelNow(); setActionType(t); setPlace(''); setPlacePos(null); setFrozenRoute(null) }}>{t}</button>
               ))}
@@ -2116,7 +2115,7 @@ export default function App() {
                   && Date.now() < player.quitCooldownUntil && (
                   <p className="error">你啱啱辭工，未來兩日唔可以搵新工。等冷靜期過咗先再嚟。</p>
                 )}
-                <button type="submit" className="primary" disabled={busy || spiritShort}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : '提交搵工'}</button>
+                <button type="submit" className="primary" disabled={busy || spiritShort || napping}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : '提交搵工'}</button>
               </>
             )}
             {['社交', '探索', '搬屋'].includes(actionType) && (<>
@@ -2165,7 +2164,7 @@ export default function App() {
                   <>
                     <p>先返公司，先可以開工。</p>
                     {bringWhat()}
-                    <button type="button" className="primary" onClick={goToWork} disabled={busy || spiritShort}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : '返公司'}</button>
+                    <button type="button" className="primary" onClick={goToWork} disabled={busy || spiritShort || napping}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : '返公司'}</button>
                   </>
                 ) : !workState ? (
                   <>
@@ -2178,7 +2177,7 @@ export default function App() {
                           : `今日喺${player.jobLabel}開工。點做，由你決定。`}
                       基本日薪 ${ { saltfarm: 30, shiu: 80, lau: 70, wut: 60, cheung: 70, melexia: 100, other: 40 }[player.job] || 40 }。</p>
                     <div className="check-row">
-                      <button type="button" className="primary" onClick={startWork} disabled={spiritShort}>開工</button>
+                      <button type="button" className="primary" onClick={startWork} disabled={spiritShort || napping}>開工</button>
                       <button type="button" className="ghost" onClick={() => setShowQuitModal(true)}>辭工</button>
                     </div>
                   </>
@@ -2297,7 +2296,7 @@ export default function App() {
                       onChange={(e) => setBudget(Number(e.target.value))} />
                   </label>
                 )}
-                <button type="submit" className="primary" disabled={busy || spiritShort}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : `提交${actionType}`}</button>
+                <button type="submit" className="primary" disabled={busy || spiritShort || napping}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : `提交${actionType}`}</button>
               </>
             )}
           </form>
