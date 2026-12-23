@@ -69,7 +69,9 @@ input[type="range"] { padding: 0; border: none; background: none; accent-color: 
 .pinmap-svg { width: 100%; height: auto; background: rgba(10,26,28,0.55); border: 1px solid var(--border); border-radius: 8px; }
 .pin { cursor: pointer; }
 .radar { width: 260px; max-width: 100%; display: block; margin: 0 auto; }
-.ability-list { display: grid; grid-template-columns: repeat(auto-fit,minmax(150px,1fr)); gap: 6px; }
+.ability-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: center; }
+.ability-list { display: grid; grid-template-columns: 1fr; gap: 8px; }
+@media (max-width: 560px) { .ability-cols { grid-template-columns: 1fr; } }
 .skill-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: 6px 18px; }
 .skill-row { display: flex; justify-content: space-between; border-bottom: 1px solid var(--border); padding: 4px 0; }
 .check-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 8px 0; }

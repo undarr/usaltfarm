@@ -828,8 +828,6 @@ export default function App() {
   const [sleepMsg, setSleepMsg] = useState('')
   const [editText, setEditText] = useState('')
   const [showHistory, setShowHistory] = useState(null)
-  const [checkSkill, setCheckSkill] = useState(SKILLS[13][0])
-  const [checkResult, setCheckResult] = useState(null)
   const [noteTitle, setNoteTitle] = useState('')
   const [noteBody, setNoteBody] = useState('')
   const [openNote, setOpenNote] = useState(null)
@@ -1497,13 +1495,7 @@ export default function App() {
     if (!ts) return true
     return Date.now() - ts >= 7 * 24 * 3600 * 1000
   }
-  function skillCheck() {
-    const [name, ability] = SKILLS.find(([n]) => n === checkSkill)
-    const roll = 1 + Math.floor(Math.random() * 20)
-    const bonus = modifier(player.stats[ability])
-      + (player.proficient?.includes(name) ? 2 : 0)
-    setCheckResult({ name, ability, roll, bonus, total: roll + bonus })
-  }
+
 
   if (!player) {
     return (
@@ -2271,6 +2263,7 @@ export default function App() {
       {tab === 'me' && (
         <section className="card">
           <h2>{player.name}</h2>
+          <h3>體能值</h3>
           <div className="stat-bars">
             <div className="stat-bar-row">
               <span>生命 {player.hp}/{player.hpMax}</span>
@@ -2285,14 +2278,23 @@ export default function App() {
               </div>
             </div>
           </div>
-          <MeMap homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos || player.homePos} />
-          <h3>六圍能力</h3>
+          <h3>物品</h3>
+          <p>
+            <span className="pill">💰 ${player.money}</span>{' '}
+            身上負重 {fmtKg(selfWeight(player))} / 上限 {fmtKg(carryLimit(player))}
+            （上限 = 10 + (力量 {player.stats.STR} − 10) kg）
+          </p>
+          <p className="fineprint">橙色 = 喺身上，綠色 = 喺屋企。返到屋企，喺行動頁面出發之前先可以揀帶咩。</p>
+          {itemPills(false)}
+          <h3>六圍</h3>
+          <div className="ability-cols">
           <Radar stats={player.stats} />
           <div className="ability-list">
             {ABILITIES.map((a) => (
               <div key={a.key}>{a.label}：{player.stats[a.key]}
                 （{fmtMod(modifier(player.stats[a.key]))}）</div>
             ))}
+          </div>
           </div>
           <h3>18 技能</h3>
           <div className="skill-grid">
@@ -2306,30 +2308,7 @@ export default function App() {
               )
             })}
           </div>
-          <h3>技能檢定 Skill Check</h3>
-          <div className="check-row">
-            <select value={checkSkill} onChange={(e) => setCheckSkill(e.target.value)}>
-              {SKILLS.map(([name]) => <option key={name} value={name}>{name}</option>)}
-            </select>
-            <button type="button" className="primary" onClick={skillCheck}>擲 d20</button>
-          </div>
-          {checkResult && (
-            <p className="check-result">
-              {checkResult.name}：d20 = {checkResult.roll}
-              {checkResult.roll === 20 && '（大成功！）'}
-              {checkResult.roll === 1 && '（大失敗…）'}
-              {' '}{fmtMod(checkResult.bonus)} = <strong>{checkResult.total}</strong>
-            </p>
-          )}
-          <h3>物品</h3>
-          <p>
-            <span className="pill">💰 ${player.money}</span>{' '}
-            身上負重 {fmtKg(selfWeight(player))} / 上限 {fmtKg(carryLimit(player))}
-            （上限 = 10 + (力量 {player.stats.STR} − 10) kg）
-          </p>
-          <p className="fineprint">橙色 = 喺身上，綠色 = 喺屋企。返到屋企，喺行動頁面出發之前先可以揀帶咩。</p>
-          {itemPills(false)}
-          <h3>登記資料</h3>
+          <h3>資料</h3>
           <dl className="reg-list">
             {[
               { label: '#817宇宙名稱', value: player.name, field: 'name', weekly: true, log: 'nameLog' },
@@ -2456,6 +2435,8 @@ export default function App() {
               </div>
             </div>
           )}
+          <h3>地圖</h3>
+          <MeMap homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos || player.homePos} />
         </section>
       )}
 
