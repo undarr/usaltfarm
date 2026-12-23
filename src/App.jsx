@@ -1538,22 +1538,22 @@ export default function App() {
           ) : (
             <form className="auth-form" onSubmit={createCharacter}>
               <label>
-                #817宇宙名稱 <span className="req">*</span>
+<span className="req">* </span>                #817宇宙名稱
                 <input value={form.name} placeholder="例如：Udar"
                   onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </label>
               <label>
-                Game Pin（切勿用真密碼） <span className="req">*</span>
+<span className="req">* </span>                Game Pin（切勿用真密碼）
                 <input value={form.pin} inputMode="numeric" placeholder="至少 4 位，切勿用真密碼"
                   onChange={(e) => setForm({ ...form, pin: e.target.value })} />
               </label>
               <label>
-                真名 <span className="req">*</span>
+<span className="req">* </span>                真名
                 <input value={form.realName} placeholder="例如：Ulfred"
                   onChange={(e) => setForm({ ...form, realName: e.target.value })} />
               </label>
               <label>
-                真男／女 <span className="req">*</span>
+<span className="req">* </span>                真男／女
                 <select value={form.gender}
                   onChange={(e) => setForm({ ...form, gender: e.target.value })}>
                   <option value="">請選擇</option>
@@ -1577,7 +1577,7 @@ export default function App() {
                   onChange={(e) => setForm({ ...form, joinedWhen: e.target.value })} />
               </label>
               <div className="form-field">
-                <span>你嘅出生日期 <span className="req">*</span></span>
+                <span><span className="req">* </span>你嘅出生日期</span>
                 <div className="check-row">
                   <input type="date" value={form.birthdate}
                     onChange={(e) => setForm({ ...form, birthdate: e.target.value })} />
@@ -1594,7 +1594,7 @@ export default function App() {
                 )}
               </div>
               <div className="form-field">
-                <span>你通常幾點瞓覺、幾點起身？ <span className="req">*</span></span>
+                <span><span className="req">* </span>你通常幾點瞓覺、幾點起身？</span>
                 <div className="check-row">
                   <input type="time" value={form.sleepStart} aria-label="瞓覺時間"
                     onChange={(e) => setForm({ ...form, sleepStart: e.target.value })} />
@@ -1611,7 +1611,7 @@ export default function App() {
                 </p>
               </div>
               <div className="form-field">
-                <span>你喺{formatDate(today)}住邊度？撳地圖揀你屋企 <span className="req">*</span></span>
+                <span><span className="req">* </span>你喺{formatDate(today)}住邊度？撳地圖揀你屋企</span>
                 <HomeMap homePos={homePos} onPick={setHomePos} />
               </div>
               <label>
