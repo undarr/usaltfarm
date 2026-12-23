@@ -209,7 +209,7 @@ function sleepRecovery(start, end) {
 function sleepTimeError(start, end) {
   const a = timeToMinutes(start); const b = timeToMinutes(end)
   if (a == null || b == null) return '請填瞓覺時間同起身時間。'
-  if (!(a < 150 || a >= 720)) return '瞓覺時間要喺凌晨 2:30 之前。'
+  if (!(a < 150 || a >= 1200)) return '瞓覺時間要喺晚上 8:00 至凌晨 2:30 之間。'
   if (!(b > 330 && b <= 720)) return '起身時間要喺朝早 5:30 之後。'
   return ''
 }
@@ -1603,7 +1603,7 @@ export default function App() {
                     onChange={(e) => setForm({ ...form, sleepEnd: e.target.value })} />
                 </div>
                 <p className="fineprint">
-                  瞓覺要喺凌晨 2:30 之前開始，起身要喺朝早 5:30 之後。
+                  瞓覺要喺晚上 8:00 至凌晨 2:30 之間開始，起身要喺朝早 5:30 至中午 12:00 之間。
                   每瞓 6 分鐘恢復 1 精神，最多恢復 75
                   {sleepTimeError(form.sleepStart, form.sleepEnd)
                     ? `。${sleepTimeError(form.sleepStart, form.sleepEnd)}`
@@ -2323,7 +2323,7 @@ export default function App() {
                   onChange={(e) => setSleepDraft({ ...sleepDraft, end: e.target.value })} />
               </div>
               <p className="fineprint">
-                瞓覺要喺凌晨 2:30 之前開始，起身要喺朝早 5:30 之後。
+                瞓覺要喺晚上 8:00 至凌晨 2:30 之間開始，起身要喺朝早 5:30 至中午 12:00 之間。
                 每瞓 6 分鐘恢復 1 精神，最多 75
                 {sleepTimeError(sleepDraft.start, sleepDraft.end)
                   ? `。${sleepTimeError(sleepDraft.start, sleepDraft.end)}`
