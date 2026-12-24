@@ -888,6 +888,7 @@ export default function App() {
   const [chatSel, setChatSel] = useState(null)
   const [chatText, setChatText] = useState('')
   const [confirmChat, setConfirmChat] = useState(null)
+  const [tradeItemIds, setTradeItemIds] = useState([])
   const [workState, setWorkState] = useState(null)
   const [routeInfo, setRouteInfo] = useState(null)
   const [commuted, setCommuted] = useState(false)
@@ -1515,8 +1516,15 @@ export default function App() {
       setActionError('呢個對話唔再活躍，唔可以對話或交易。')
       return
     }
-    const text = chatText.trim()
-    if (!text || !chatSel) return
+    const baseText = chatText.trim()
+    if (!baseText || !chatSel) return
+    const tradeNames = type === '交易'
+      ? (player.inventory || [])
+        .filter((i) => tradeItemIds.includes(i.id)).map((i) => i.name)
+      : []
+    const text = type === '交易'
+      ? `${baseText}\n交易物品：${tradeNames.join('、') || '無'}`
+      : baseText
     const todayStr = formatDate(today)
     const count = player.talkTradeDate === todayStr ? (player.talkTradeCount || 0) : 0
     if (count >= 5) { setActionError('今日交易同對話已經用晒 5 次，聽日再嚟。'); return }
@@ -1553,6 +1561,7 @@ export default function App() {
       ))],
     }))
     setChatText('')
+    setTradeItemIds([])
     setConfirmChat(null)
     setActionError('')
   }
@@ -2745,8 +2754,8 @@ export default function App() {
                   .filter((f) => f.contact === chatSel.name || f.author === chatSel.name)
                   .map((f) => (
                     <div key={f.id} className={f.author === player.name ? 'bubble mine' : 'bubble'}>
-                      <header>{f.author}{f.contact ? ` → ${f.contact}` : ''}
-                        <span>{f.type} · {displayTime(f.at)}</span></header>
+                      <header>{f.author}{f.contact ? ` → ${f.contact}` : ''} {f.type}
+                        <span>{displayTime(f.at)}</span></header>
                       <p>{f.text}</p>
                     </div>
                   ))}
@@ -2765,15 +2774,36 @@ export default function App() {
                   disabled={!chatText.trim()
                     || !(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
                   onClick={() => setConfirmChat('對話')}>對話</button>
-                <button type="button" className="ghost"
+                <button type="button" className="primary"
                   disabled={!chatText.trim()
                     || !(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
-                  onClick={() => setConfirmChat('交易')}>交易</button>
+                  onClick={() => { setTradeItemIds([]); setConfirmChat('交易') }}>交易</button>
               </div>
               {confirmChat && (
                 <div className="modal-backdrop" onClick={() => setConfirmChat(null)}>
                   <div className="modal" onClick={(e) => e.stopPropagation()}>
                     <h3>確認{confirmChat}</h3>
+                    {confirmChat === '交易' && (<>
+                      <p className="field-label">揀交易物品（可以唔揀）</p>
+                      {(player.inventory || []).length === 0
+                        ? <p>你冇任何物品。</p>
+                        : (
+                          <div className="pill-row">
+                            {(player.inventory || []).map((item) => {
+                              const selected = tradeItemIds.includes(item.id)
+                              return (
+                                <button key={item.id} type="button"
+                                  className={`pill item-pill ${item.place === 'home' ? 'pill-home' : 'pill-self'}${selected ? ' pill-selected' : ''}`}
+                                  onClick={() => setTradeItemIds(selected
+                                    ? tradeItemIds.filter((id) => id !== item.id)
+                                    : [...tradeItemIds, item.id])}>
+                                  {selected ? '✓ ' : ''}{item.name} · {fmtKg(item.weight)} · ${item.sellPrice} · {item.place === 'home' ? '屋企' : '身上'}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        )}
+                    </>)}
                     <p>呢次{confirmChat}會用今日交易＋對話次數 1 次
                       （已用 {player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/5），
                       同埋 {actionCost(player, confirmChat)} 精神
