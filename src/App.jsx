@@ -281,6 +281,7 @@ function splitPlayer(player) {
       jobLog: p.jobLog, homeLog: p.homeLog,
       lastNapDate: p.lastNapDate, napUntil: p.napUntil, napHeal: p.napHeal,
       confirmedEntryIds: p.confirmedEntryIds,
+      rejectedEntryIds: p.rejectedEntryIds,
       saltfarmCooldownUntil: p.saltfarmCooldownUntil,
       skillsUpdatedAt: p.skillsUpdatedAt, skillsUpdatedTs: p.skillsUpdatedTs,
       goalUpdatedTs: p.goalUpdatedTs, lifeEventsUpdatedTs: p.lifeEventsUpdatedTs,
@@ -1992,6 +1993,12 @@ export default function App() {
       {parts.length > 1 && (<>
         <div className="entry-divider" />
         <p>{parts.slice(1).join('\n----\n')}</p>
+        <div className="entry-divider" />
+        <p className="fineprint">{(player.rejectedEntryIds || []).includes(f.id)
+          ? 'Player rejected'
+          : (player.confirmedEntryIds || []).includes(f.id)
+            ? 'Player confirmed'
+            : "(waiting player's choice)"}</p>
       </>)}
     </>)
   }
@@ -2016,6 +2023,7 @@ export default function App() {
       ...s,
       player: { ...s.player,
         saltfarmCooldownUntil: Date.now() + 2 * 24 * 3600 * 1000,
+        rejectedEntryIds: [...(s.player.rejectedEntryIds || []), f.id],
         confirmedEntryIds: [...(s.player.confirmedEntryIds || []), f.id] },
       feed: s.feed.map((x) => (x.id === f.id ? { ...x, replied: true } : x)),
     }))
