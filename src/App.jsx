@@ -1640,7 +1640,7 @@ export default function App() {
               </label>
               <div className="form-field">
                 <span><span className="req">* </span>你嘅出生日期</span>
-                <div className="check-row">
+                <div className="check-row time-row">
                   <input type="date" value={form.birthdate}
                     onChange={(e) => setForm({ ...form, birthdate: e.target.value })} />
                   <button type="button" className="ghost"

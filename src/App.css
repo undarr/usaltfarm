@@ -76,7 +76,8 @@ input[type="range"] { padding: 0; border: none; background: none; accent-color: 
 .skill-row { display: flex; justify-content: space-between; border-bottom: 1px solid var(--border); padding: 4px 0; }
 .check-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
 .time-row { flex-wrap: nowrap; }
-.time-row input[type="time"] { flex: 1; min-width: 0; width: auto; }
+.time-row input[type="time"], .time-row input[type="date"] { flex: 1; min-width: 0; width: auto; }
+.time-row button { flex: none; }
 .check-result { font-size: 1.05em; }
 .reg-list div { display: grid; grid-template-columns: 150px 1fr auto; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--border); align-items: center; }
 .reg-list .reg-value { margin: 0; white-space: pre-wrap; word-break: break-word; }
