@@ -134,9 +134,9 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .reply-item { border-left: 4px solid #e5484d; background: rgba(229, 72, 77, 0.1); }
 .reply-actions { display: flex; gap: 8px; margin-top: 10px; }
 .reply-actions .primary { padding: 8px 18px; }
-.confirm-row { display: flex; justify-content: flex-end; margin-top: 10px; }
+.confirm-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; border-top: 2px dashed var(--border); padding-top: 10px; }
 .confirm-row .primary { padding: 8px 18px; }
-.entry-divider { color: var(--muted); margin: 8px 0; }
+.entry-divider { border-top: 2px dashed var(--border); margin: 10px 0; }
 .cat-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
 .filter-row {
   display: flex; align-items: center; gap: 10px;

@@ -281,6 +281,7 @@ function splitPlayer(player) {
       jobLog: p.jobLog, homeLog: p.homeLog,
       lastNapDate: p.lastNapDate, napUntil: p.napUntil, napHeal: p.napHeal,
       confirmedEntryIds: p.confirmedEntryIds,
+      saltfarmCooldownUntil: p.saltfarmCooldownUntil,
       skillsUpdatedAt: p.skillsUpdatedAt, skillsUpdatedTs: p.skillsUpdatedTs,
       goalUpdatedTs: p.goalUpdatedTs, lifeEventsUpdatedTs: p.lifeEventsUpdatedTs,
       offLimitsUpdatedTs: p.offLimitsUpdatedTs, nameUpdatedTs: p.nameUpdatedTs,
@@ -1334,6 +1335,12 @@ export default function App() {
     setActionError('')
     if (actionType === '搵工' && player.quitCooldownUntil
       && Date.now() < player.quitCooldownUntil) return
+    if (actionType === '搵工' && jobChoice === 'saltfarm'
+      && player.saltfarmCooldownUntil
+      && Date.now() < player.saltfarmCooldownUntil) {
+      setActionError('你拒絕咗鹽田份工，未來兩日唔可以再申請官堂鹽田。')
+      return
+    }
     if (!actionText.trim()
       && !['搵工', '工作', '搬屋'].includes(actionType)) return
     if (['社交', '探索', '搬屋'].includes(actionType) && !place) return
@@ -1402,7 +1409,7 @@ export default function App() {
       const label = jobChoice === 'saltfarm' ? '官堂鹽田'
         : `${jobOther.trim() || '其他'}${place ? `（${place}）` : ''}`
       if (jobChoice === 'saltfarm') {
-        jobUpdate = { job: detected, jobLabel: label, workPos: { lat: 22.312, lng: 114.226 }, currentPos: officePos || player.currentPos }
+        jobUpdate = { currentPos: officePos || player.currentPos }
         text = text || `我決定去${label}做嘢。`
       } else {
         jobUpdate = { currentPos: officePos || player.currentPos }
@@ -1481,7 +1488,6 @@ export default function App() {
     }))
     setActionText('')
     setBudget(0)
-    if (actionType === '搵工' && jobChoice === 'saltfarm') setActionType('工作')
   }
   function submitChat(type) {
     if (napping) { setActionError('休息緊，瞓醒先可以做嘢。'); return }
@@ -1984,15 +1990,32 @@ export default function App() {
         </p>
       )}
       {parts.length > 1 && (<>
-        <p className="entry-divider">----</p>
+        <div className="entry-divider" />
         <p>{parts.slice(1).join('\n----\n')}</p>
       </>)}
     </>)
   }
   function confirmEntry(f) {
+    const now = new Date()
+    setState((s) => ({
+      ...s,
+      player: { ...s.player, job: 'saltfarm', jobLabel: '官堂鹽田',
+        workPos: { lat: 22.312, lng: 114.226 },
+        jobLog: s.player.jobLabel && s.player.jobLabel !== '官堂鹽田'
+          ? [...(s.player.jobLog || []),
+            { text: s.player.jobLabel,
+              at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}` }]
+          : s.player.jobLog,
+        confirmedEntryIds: [...(s.player.confirmedEntryIds || []), f.id] },
+      feed: s.feed.map((x) => (x.id === f.id ? { ...x, replied: true } : x)),
+    }))
+    setActionType('工作')
+  }
+  function rejectEntry(f) {
     setState((s) => ({
       ...s,
       player: { ...s.player,
+        saltfarmCooldownUntil: Date.now() + 2 * 24 * 3600 * 1000,
         confirmedEntryIds: [...(s.player.confirmedEntryIds || []), f.id] },
       feed: s.feed.map((x) => (x.id === f.id ? { ...x, replied: true } : x)),
     }))
@@ -2155,7 +2178,13 @@ export default function App() {
                   && Date.now() < player.quitCooldownUntil && (
                   <p className="error">你啱啱辭工，未來兩日唔可以搵新工。等冷靜期過咗先再嚟。</p>
                 )}
-                <button type="submit" className="primary" disabled={busy || spiritShort || napping}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : jobChoice === 'saltfarm' ? '去見工' : '去搵工'}</button>
+                {jobChoice === 'saltfarm' && player.saltfarmCooldownUntil
+                  && Date.now() < player.saltfarmCooldownUntil && (
+                  <p className="error">你拒絕咗鹽田份工，未來兩日唔可以再申請官堂鹽田。</p>
+                )}
+                <button type="submit" className="primary" disabled={busy || spiritShort || napping
+                  || (jobChoice === 'saltfarm' && player.saltfarmCooldownUntil
+                    && Date.now() < player.saltfarmCooldownUntil)}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : jobChoice === 'saltfarm' ? '去見工' : '去搵工'}</button>
               </>
             )}
             {['社交', '探索', '搬屋'].includes(actionType) && (<>
@@ -2166,6 +2195,7 @@ export default function App() {
             </>)}
             {actionType === '工作' && (
               <div className="work-game">
+                <p>目前工作：{player.jobLabel || '未有工作'}</p>
                 {showQuitModal && (
                   <div className="modal-backdrop" onClick={() => setShowQuitModal(false)}>
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -2357,9 +2387,12 @@ export default function App() {
                     </header>
                     {isConfirmable(f) ? entryBody(f) : <p>{f.text}</p>}
                     <div className={isConfirmable(f) ? 'confirm-row' : 'reply-actions'}>
-                      {isConfirmable(f) ? (
+                      {isConfirmable(f) ? (<>
+                        <button type="button" className="ghost"
+                          onClick={() => rejectEntry(f)}>拒絕</button>
                         <button type="button" className="primary"
                           onClick={() => confirmEntry(f)}>確認</button>
+                      </>
                       ) : f.jobOffer || f.type === '工作邀請' ? (<>
                         <button type="button" className="primary"
                           onClick={() => answerJobOffer(f, true)}>接受</button>
