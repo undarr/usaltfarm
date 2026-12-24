@@ -1978,7 +1978,7 @@ export default function App() {
   const pendingDmActions = state.feed
     .filter((f) => f.author === player.name && isPendingDm(f))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
-  function entryBody(f) {
+  function entryBody(f, showStatus) {
     const parts = String(f.text || '').split('\n----\n')
     return (<>
       <p>{parts[0]}</p>
@@ -1993,12 +1993,14 @@ export default function App() {
       {parts.length > 1 && (<>
         <div className="entry-divider" />
         <p>{parts.slice(1).join('\n----\n')}</p>
-        <div className="entry-divider" />
-        <p className="fineprint">{(player.rejectedEntryIds || []).includes(f.id)
-          ? 'Player rejected'
-          : (player.confirmedEntryIds || []).includes(f.id)
-            ? 'Player confirmed'
-            : "(waiting player's choice)"}</p>
+        {showStatus && (<>
+          <div className="entry-divider" />
+          <p className="fineprint">{(player.rejectedEntryIds || []).includes(f.id)
+            ? '玩家已拒絕'
+            : (player.confirmedEntryIds || []).includes(f.id)
+              ? '玩家已確認'
+              : '（等待玩家選擇）'}</p>
+        </>)}
       </>)}
     </>)
   }
@@ -2041,7 +2043,7 @@ export default function App() {
             {f.place ? ` · ${f.place}` : ''}
             {f.contact ? ` · 同${f.contact}` : ''} · {f.at}</span>
         </header>
-        {entryBody(f)}
+        {entryBody(f, true)}
         {pending && <p className="pending-dm">待DM裁決</p>}
       </article>
     )
