@@ -98,7 +98,11 @@ function feedSub(f) {
   if (f.type === '交通') return '工作'
   return null
 }
-function isPendingReply(f, playerName) {
+function isConfirmable(f) {
+  return typeof f.text === 'string' && f.text.includes('\n----\n')
+}
+function isPendingReply(f, playerName, confirmedIds) {
+  if (isConfirmable(f)) return !(confirmedIds || []).includes(f.id)
   if (f.replied) return false
   if (f.needsReply || f.jobOffer || f.type === '工作邀請') return true
   return ['對話', '交易'].includes(f.type) && f.author && f.author !== playerName
@@ -276,6 +280,7 @@ function splitPlayer(player) {
       sleepStart: p.sleepStart, sleepEnd: p.sleepEnd,
       jobLog: p.jobLog, homeLog: p.homeLog,
       lastNapDate: p.lastNapDate, napUntil: p.napUntil, napHeal: p.napHeal,
+      confirmedEntryIds: p.confirmedEntryIds,
       skillsUpdatedAt: p.skillsUpdatedAt, skillsUpdatedTs: p.skillsUpdatedTs,
       goalUpdatedTs: p.goalUpdatedTs, lifeEventsUpdatedTs: p.lifeEventsUpdatedTs,
       offLimitsUpdatedTs: p.offLimitsUpdatedTs, nameUpdatedTs: p.nameUpdatedTs,
@@ -315,6 +320,13 @@ function playerFromServer(state, secret, name, notes) {
     inventory: state?.inventory || [], ...secret,
   }
   return applyNotes(migratePlayer(player), notes)
+}
+function mergeFeed(local, server) {
+  const byId = new Map()
+  ;(server || []).forEach((f) => byId.set(f.id, f))
+  const merged = [...byId.values()]
+  ;(local || []).forEach((f) => { if (!byId.has(f.id)) merged.push(f) })
+  return merged
 }
 function mergeChats(local, server) {
   const byId = new Map()
@@ -1439,16 +1451,14 @@ export default function App() {
       currentMembers: [player.name, contact],
       speaker: player.name, message: text, respondTo: '', time: entry.at,
     } : null
-    const ahGoEntry = actionType === '搵工' && jobChoice === 'saltfarm' ? {
-      id: `ahgo-${now.getTime()}`, author: '阿高', type: '見工', category: 'green',
-      sub: '搵工', place: '官堂鹽田', contact: player.name,
-      text: roll + bonus >= 15
+    const ahGoText = actionType === '搵工' && jobChoice === 'saltfarm' ? (
+      roll + bonus >= 15
         ? `阿高望住${player.name}，點咗兩下頭：「講嘢有條理，手腳又乾淨。鹽田而家正缺人，你聽日就嚟開工啦。人工唔高，但三餐有著落，唔會畀人恰。」佢喺簿上面寫低${player.name}個名，字寫得好端正。`
         : roll + bonus >= 8
           ? `阿高打量咗${player.name}一陣，搲吓頭：「嗯……都唔係唔得。鹽田唔養閒人，不過你肯做，我就肯收。聽日嚟開工，先試吓曬鹽，唔啱先再算。」佢喺簿上面寫低${player.name}個名。`
-          : `阿高聽到一半已經皺晒眉，差啲想趕${player.name}走。最後佢嘆咗口氣：「唉，寒港而家咁嘅環境，邊個都唔易。鹽田仲有位，你聽日嚟開工啦——不過我講明，唔好偷懶，我隻眼會望住你。」佢勉勉強強喺簿上面寫低${player.name}個名。`,
-      at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`, dice: null,
-    } : null
+          : `阿高聽到一半已經皺晒眉，差啲想趕${player.name}走。最後佢嘆咗口氣：「唉，寒港而家咁嘅環境，邊個都唔易。鹽田仲有位，你聽日嚟開工啦——不過我講明，唔好偷懶，我隻眼會望住你。」佢勉勉強強喺簿上面寫低${player.name}個名。`
+    ) : null
+    if (ahGoText) entry.text = `${entry.text}\n----\n${ahGoText}`
     const logStamp = `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`
     setState((s) => ({
       ...s,
@@ -1463,7 +1473,7 @@ export default function App() {
             { text: s.player.home || '（未填）', at: logStamp }]
           : s.player.homeLog,
         spirit: spiritOf(s.player) - cost, spiritMax: spiritMax(s.player), stamina: undefined },
-      feed: [...(ahGoEntry ? [ahGoEntry] : []), entry, ...s.feed.map((f) => (
+      feed: [entry, ...s.feed.map((f) => (
         ['對話', '交易'].includes(actionType) && isPendingReply(f, s.player.name)
           && f.type === actionType && (f.author === contact || f.contact === contact)
           ? { ...f, replied: true } : f
@@ -1950,7 +1960,7 @@ export default function App() {
     }))
     : state.feed.filter((f) => f.type === '對話' || f.type === '交易')
   const pendingReplies = state.feed
-    .filter((f) => isPendingReply(f, player.name))
+    .filter((f) => isPendingReply(f, player.name, player.confirmedEntryIds))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
   function isPendingDm(f) {
     if (f.dmResolved) return false
@@ -1961,6 +1971,32 @@ export default function App() {
   const pendingDmActions = state.feed
     .filter((f) => f.author === player.name && isPendingDm(f))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
+  function entryBody(f) {
+    const parts = String(f.text || '').split('\n----\n')
+    return (<>
+      <p>{parts[0]}</p>
+      {f.dice && (
+        <p className="fineprint">
+          🎲 d20 = {f.dice.roll}
+          {f.dice.skill ? `（${f.dice.skill} ${fmtMod(f.dice.bonus)}）` : ''}
+          {' '}= <strong>{f.dice.total}</strong>
+          {f.dice.roll === 20 ? '（大成功！）' : f.dice.roll === 1 ? '（大失敗…）' : ''}
+        </p>
+      )}
+      {parts.length > 1 && (<>
+        <p className="entry-divider">----</p>
+        <p>{parts.slice(1).join('\n----\n')}</p>
+      </>)}
+    </>)
+  }
+  function confirmEntry(f) {
+    setState((s) => ({
+      ...s,
+      player: { ...s.player,
+        confirmedEntryIds: [...(s.player.confirmedEntryIds || []), f.id] },
+      feed: s.feed.map((x) => (x.id === f.id ? { ...x, replied: true } : x)),
+    }))
+  }
   function feedCard(f) {
     const cat = FEED_CATEGORIES.find((c) => c.key === feedCategory(f))
     const pending = isPendingDm(f)
@@ -1974,15 +2010,7 @@ export default function App() {
             {f.place ? ` · ${f.place}` : ''}
             {f.contact ? ` · 同${f.contact}` : ''} · {f.at}</span>
         </header>
-        <p>{f.text}</p>
-        {f.dice && (
-          <p className="fineprint">
-            🎲 d20 = {f.dice.roll}
-            {f.dice.skill ? `（${f.dice.skill} ${fmtMod(f.dice.bonus)}）` : ''}
-            {' '}= <strong>{f.dice.total}</strong>
-            {f.dice.roll === 20 ? '（大成功！）' : f.dice.roll === 1 ? '（大失敗…）' : ''}
-          </p>
-        )}
+        {entryBody(f)}
         {pending && <p className="pending-dm">待DM裁決</p>}
       </article>
     )
@@ -2323,9 +2351,12 @@ export default function App() {
                       <span><span className="cat-dot" style={{ background: '#e5484d' }} />
                         {f.jobOffer || f.type === '工作邀請' ? '工作邀請' : f.type} · {f.at}</span>
                     </header>
-                    <p>{f.text}</p>
-                    <div className="reply-actions">
-                      {f.jobOffer || f.type === '工作邀請' ? (<>
+                    {isConfirmable(f) ? entryBody(f) : <p>{f.text}</p>}
+                    <div className={isConfirmable(f) ? 'confirm-row' : 'reply-actions'}>
+                      {isConfirmable(f) ? (
+                        <button type="button" className="primary"
+                          onClick={() => confirmEntry(f)}>確認</button>
+                      ) : f.jobOffer || f.type === '工作邀請' ? (<>
                         <button type="button" className="primary"
                           onClick={() => answerJobOffer(f, true)}>接受</button>
                         <button type="button" className="ghost"
