@@ -1993,14 +1993,14 @@ export default function App() {
       {parts.length > 1 && (<>
         <div className="entry-divider" />
         <p>{parts.slice(1).join('\n----\n')}</p>
-        {showStatus && (<>
-          <div className="entry-divider" />
+        <div className="entry-divider" />
+        {showStatus && (
           <p className="fineprint">{(player.rejectedEntryIds || []).includes(f.id)
             ? '玩家已拒絕'
             : (player.confirmedEntryIds || []).includes(f.id)
               ? '玩家已確認'
               : '（等待玩家選擇）'}</p>
-        </>)}
+        )}
       </>)}
     </>)
   }
