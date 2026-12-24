@@ -36,7 +36,6 @@ const JOBS = [
 const CORE_CONTACTS = [
   { name: '阿衛', role: '鹽田總管', job: 'saltfarm', main: true, lastSeen: '鹽田' },
   { name: '塔米', role: '接待 / 外聯', job: 'saltfarm', main: true, lastSeen: '鹽田門口' },
-  { name: '阿路', role: '廚房 / 牧者', job: 'saltfarm', main: true, lastSeen: '鹽田廚房' },
   { name: '樂斯', role: '帳房', job: 'saltfarm', main: true, lastSeen: '鹽倉（駱駝漆大廈二期）' },
   { name: '阿高', role: '稱鹽員 / 記錄員', job: 'saltfarm', main: true, lastSeen: '大秤旁邊' },
 ]
@@ -282,6 +281,8 @@ function splitPlayer(player) {
       lastNapDate: p.lastNapDate, napUntil: p.napUntil, napHeal: p.napHeal,
       confirmedEntryIds: p.confirmedEntryIds,
       rejectedEntryIds: p.rejectedEntryIds,
+      everSaltfarm: p.everSaltfarm,
+      befriendedContacts: p.befriendedContacts,
       saltfarmCooldownUntil: p.saltfarmCooldownUntil,
       skillsUpdatedAt: p.skillsUpdatedAt, skillsUpdatedTs: p.skillsUpdatedTs,
       goalUpdatedTs: p.goalUpdatedTs, lifeEventsUpdatedTs: p.lifeEventsUpdatedTs,
@@ -1110,13 +1111,17 @@ export default function App() {
   }, [player?.lastSleepDate, state.loggedIn])
   const contacts = useMemo(() => {
     if (!player) return []
-    const mine = CORE_CONTACTS.map((c) => ({
-      ...c, main: player.job === 'saltfarm' ? true : c.main && player.job === c.job,
-    }))
-    return [...(player.contacts || []), ...mine]
+    const npc = (player.job === 'saltfarm' || player.everSaltfarm)
+      ? CORE_CONTACTS.map((c) => ({
+        ...c, main: true,
+        active: player.job === 'saltfarm'
+          || (player.befriendedContacts || []).includes(c.name),
+      })) : []
+    const mine = (player.contacts || [])
+      .filter((c) => c.name !== '阿路')
+      .map((c) => ({ active: true, ...c }))
+    return [...mine, ...npc]
   }, [player])
-  const mainContacts = contacts.filter((c) => c.main)
-  const otherContacts = contacts.filter((c) => !c.main)
   const actionTypes = player?.job
     ? ['工作', '社交', '探索', '休息', '搬屋']
     : ['搵工', '社交', '探索', '休息', '搬屋']
@@ -1492,6 +1497,11 @@ export default function App() {
   }
   function submitChat(type) {
     if (napping) { setActionError('休息緊，瞓醒先可以做嘢。'); return }
+    const sel = contacts.find((c) => c.name === chatSel?.name)
+    if (chatSel && sel && !sel.active) {
+      setActionError('呢個對話唔再活躍，唔可以對話或交易。')
+      return
+    }
     const text = chatText.trim()
     if (!text || !chatSel) return
     const todayStr = formatDate(today)
@@ -1888,7 +1898,7 @@ export default function App() {
       if (choice === 'harvest') {
         if (d >= 25 && d <= 28) { pay = base + 20; text = '鹵水正濃，鹽白而乾，阿高稱完點頭：「好鹽。」' }
         else if (d < 25) { pay = Math.round(base / 2); text = '收得太早，鹽未成形，產量得一半。' }
-        else { pay = 10; text = '收得太遲，鹽帶苦味，阿路話唔入得廚房，只能平賣。' }
+        else { pay = 10; text = '收得太遲，鹽帶苦味，阿衛話唔入得廚房，只能平賣。' }
       } else if (choice === 'wait') {
         if (workState.weather.includes('雨')) { pay = 0; text = '落雨喇，鹵水被沖淡，今日白做。' }
         else { pay = 10; text = '你決定等一日，先做雜務，人工少啲，鹵水繼續濃縮。' }
@@ -2008,7 +2018,7 @@ export default function App() {
     const now = new Date()
     setState((s) => ({
       ...s,
-      player: { ...s.player, job: 'saltfarm', jobLabel: '官堂鹽田',
+      player: { ...s.player, job: 'saltfarm', jobLabel: '官堂鹽田', everSaltfarm: true,
         workPos: { lat: 22.312, lng: 114.226 },
         jobLog: s.player.jobLabel && s.player.jobLabel !== '官堂鹽田'
           ? [...(s.player.jobLog || []),
@@ -2225,6 +2235,7 @@ export default function App() {
                           setState((st) => ({
                             ...st,
                             player: { ...st.player, job: null, jobLabel: '',
+                              everSaltfarm: st.player.everSaltfarm || st.player.job === 'saltfarm',
                               workPos: null, quitCooldownUntil: Date.now() + 2 * 24 * 3600 * 1000,
                               jobLog: [...(st.player.jobLog || []),
                                 { text: st.player.jobLabel || '（未有工作）',
@@ -2699,23 +2710,11 @@ export default function App() {
           {!chatSel ? (
             <>
               <h3>私人訊息</h3>
-              {mainContacts.map((c) => (
+              {contacts.length === 0 && <p>未有對話。</p>}
+              {contacts.map((c) => (
                 <button key={c.name} type="button" className="chat-select"
                   onClick={() => setChatSel({ kind: 'private', name: c.name })}>
-                  <strong>{c.name}</strong><span>{c.role}</span>
-                </button>
-              ))}
-              {otherContacts.map((c) => (
-                <button key={c.name} type="button" className="chat-select"
-                  onClick={() => setChatSel({ kind: 'private', name: c.name })}>
-                  <strong>{c.name}</strong><span>{c.role}</span>
-                </button>
-              ))}
-              <h3>群組</h3>
-              {['官堂鹽田', '鹽田核心成員', '寒港公告'].map((g) => (
-                <button key={g} type="button" className="chat-select"
-                  onClick={() => setChatSel({ kind: 'group', name: g })}>
-                  <strong>{g}</strong><span>群組</span>
+                  <strong>{c.active ? '★' : '☆'} {c.name}</strong><span>{c.role}</span>
                 </button>
               ))}
             </>
@@ -2725,14 +2724,12 @@ export default function App() {
                 <button type="button" className="ghost" onClick={() => setChatSel(null)}>
                   ← 返去揀對話
                 </button>
-                <strong>{chatSel.name}</strong>
-                <span className="fineprint">{chatSel.kind === 'group' ? '群組' : '私人訊息'}</span>
+                <strong>{(contacts.find((c) => c.name === chatSel.name)?.active ?? true) ? '★' : '☆'} {chatSel.name}</strong>
+                <span className="fineprint">私人訊息</span>
               </div>
               <div className="chat-log">
                 {[...chatLog].reverse()
-                  .filter((f) => chatSel.kind === 'group'
-                    ? (f.groupName === chatSel.name || f.place === chatSel.name || f.type === '公告')
-                    : (f.contact === chatSel.name || f.author === chatSel.name))
+                  .filter((f) => f.contact === chatSel.name || f.author === chatSel.name)
                   .map((f) => (
                     <div key={f.id} className={f.author === player.name ? 'bubble mine' : 'bubble'}>
                       <header>{f.author}{f.contact ? ` → ${f.contact}` : ''}
@@ -2740,18 +2737,24 @@ export default function App() {
                       <p>{f.text}</p>
                     </div>
                   ))}
-                {chatLog.filter((f) => chatSel.kind === 'group'
-                  ? (f.groupName === chatSel.name || f.place === chatSel.name || f.type === '公告')
-                  : (f.contact === chatSel.name || f.author === chatSel.name)).length === 0
+                {chatLog.filter((f) => f.contact === chatSel.name || f.author === chatSel.name).length === 0
                   && <p>呢個對話未有訊息。</p>}
               </div>
               {actionError && <p className="error">{actionError}</p>}
+              {!(contacts.find((c) => c.name === chatSel.name)?.active ?? true) && (
+                <p className="fineprint">呢個對話唔再活躍，唔可以對話或交易。</p>
+              )}
               <div className="chat-composer">
                 <textarea value={chatText} rows={2} placeholder="輸入訊息…"
+                  disabled={!(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
                   onChange={(e) => setChatText(e.target.value)} />
-                <button type="button" className="primary" disabled={!chatText.trim()}
+                <button type="button" className="primary"
+                  disabled={!chatText.trim()
+                    || !(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
                   onClick={() => setConfirmChat('對話')}>對話</button>
-                <button type="button" className="ghost" disabled={!chatText.trim()}
+                <button type="button" className="ghost"
+                  disabled={!chatText.trim()
+                    || !(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
                   onClick={() => setConfirmChat('交易')}>交易</button>
               </div>
               {confirmChat && (
