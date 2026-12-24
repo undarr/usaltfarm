@@ -1583,22 +1583,22 @@ export default function App() {
           ) : (
             <form className="auth-form" onSubmit={createCharacter}>
               <label>
-<span className="req">* </span>                #817宇宙名稱
+<span><span className="req">* </span>#817宇宙名稱</span>
                 <input value={form.name} placeholder="例如：Udar"
                   onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </label>
               <label>
-<span className="req">* </span>                Game Pin（切勿用真密碼）
+<span><span className="req">* </span>Game Pin（切勿用真密碼）</span>
                 <input value={form.pin} inputMode="numeric" placeholder="至少 4 位，切勿用真密碼"
                   onChange={(e) => setForm({ ...form, pin: e.target.value })} />
               </label>
               <label>
-<span className="req">* </span>                真名
+<span><span className="req">* </span>真名</span>
                 <input value={form.realName} placeholder="例如：Ulfred"
                   onChange={(e) => setForm({ ...form, realName: e.target.value })} />
               </label>
               <label>
-<span className="req">* </span>                真男／女
+<span><span className="req">* </span>真男／女</span>
                 <select value={form.gender}
                   onChange={(e) => setForm({ ...form, gender: e.target.value })}>
                   <option value="">請選擇</option>
