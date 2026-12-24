@@ -2190,9 +2190,14 @@ export default function App() {
                   && Date.now() < player.saltfarmCooldownUntil && (
                   <p className="error">你拒絕咗鹽田份工，未來兩日唔可以再申請官堂鹽田。</p>
                 )}
-                <button type="submit" className="primary" disabled={busy || spiritShort || napping
-                  || (jobChoice === 'saltfarm' && player.saltfarmCooldownUntil
-                    && Date.now() < player.saltfarmCooldownUntil)}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : jobChoice === 'saltfarm' ? '去見工' : '去搵工'}</button>
+                <button type="submit" className="primary" disabled={busy || spiritShort || napping || travelAnim
+                  || (jobChoice === 'saltfarm' && ((player.saltfarmCooldownUntil
+                    && Date.now() < player.saltfarmCooldownUntil)
+                    || state.feed.some((f) => isConfirmable(f)
+                      && !(player.confirmedEntryIds || []).includes(f.id))
+                    || (player.currentPos
+                      && Math.abs(player.currentPos.lat - 22.312) < 0.0005
+                      && Math.abs(player.currentPos.lng - 114.226) < 0.0005)))}>{travelAnim ? '交通中…' : busy ? '計緊路程…' : jobChoice === 'saltfarm' ? '去見工' : '去搵工'}</button>
               </>
             )}
             {['社交', '探索', '搬屋'].includes(actionType) && (<>
