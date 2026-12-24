@@ -2196,8 +2196,10 @@ export default function App() {
                     </div>
                   </div>
                 )}
-                <PinMap value={player.jobLabel} onChange={() => {}} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} readOnly hideLabel route={shownRoute} routeColor="#2563eb" animate={travelAnim} onAnimationDone={travelDone} />
-                {routeLine('去公司：')}
+                {!atWork && (<>
+                  <PinMap value={player.jobLabel} onChange={() => {}} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} readOnly hideLabel route={shownRoute} routeColor="#2563eb" animate={travelAnim} onAnimationDone={travelDone} />
+                  {routeLine('去公司：')}
+                </>)}
                 {player.lastWorkDate === formatDate(today) && !workState?.result ? (
                   <p>今日已經做完工，人工已出。聽日再嚟。</p>
                 ) : !atWork && !workState ? (
@@ -2275,8 +2277,10 @@ export default function App() {
             )}
             {actionType === '休息' && (
               <div>
-                <PinMap value={player.home || ''} onChange={() => {}} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} readOnly hideLabel route={shownRoute} routeColor="#2563eb" animate={travelAnim} onAnimationDone={travelDone} />
-                {!atHome && routeLine('返屋企：')}
+                {!atHome && (<>
+                  <PinMap value={player.home || ''} onChange={() => {}} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} readOnly hideLabel route={shownRoute} routeColor="#2563eb" animate={travelAnim} onAnimationDone={travelDone} />
+                  {routeLine('返屋企：')}
+                </>)}
                 {napping ? (
                   <p>😴 休息緊，{new Date(player.napUntil).toTimeString().slice(0, 5)} 起身
                     （仲有 {Math.max(1, Math.ceil((player.napUntil - nowTick) / 60000))} 分鐘）。
