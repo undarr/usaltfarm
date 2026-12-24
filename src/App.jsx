@@ -62,9 +62,22 @@ function feedDateLabel(at) {
   if (!at) return '日期不詳'
   const cn = String(at).match(/^(\d{4}年\d{1,2}月\d{1,2}日)/)
   if (cn) return cn[1]
-  const iso = String(at).match(/^(\d{4})-(\d{2})-(\d{2})/)
-  if (iso) return `${iso[1]}年${Number(iso[2])}月${Number(iso[3])}日`
+  const iso = String(at).match(/^\d{4}-\d{2}-\d{2}/)
+  if (iso) return displayTime(at).split(' ')[0]
   return String(at).split(' ')[0]
+}
+function displayTime(at) {
+  if (!at) return ''
+  const str = String(at)
+  if (/^\d{4}年\d{1,2}月\d{1,2}日/.test(str)) return str
+  const t = new Date(str.replace(' ', 'T'))
+  if (Number.isNaN(t.getTime())) return str
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Hong_Kong', year: 'numeric', month: 'numeric',
+    day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+  }).formatToParts(t)
+  const get = (type) => parts.find((x) => x.type === type)?.value || ''
+  return `${get('year')}年${Number(get('month'))}月${Number(get('day'))}日 ${get('hour')}:${get('minute')}`
 }
 function feedTimeValue(at) {
   if (!at) return 0
@@ -2051,7 +2064,7 @@ export default function App() {
           <span><span className="cat-dot" style={{ background: cat.color }} />
             {cat.label}{feedCategory(f) === 'green' && feedSub(f) ? ` · ${feedSub(f)}` : ''}
             {f.place ? ` · ${f.place}` : ''}
-            {f.contact ? ` · 同${f.contact}` : ''} · {f.at}</span>
+            {f.contact ? ` · 同${f.contact}` : ''} · {displayTime(f.at)}</span>
         </header>
         {entryBody(f, true)}
         {pending && <p className="pending-dm">待DM裁決</p>}
@@ -2409,7 +2422,7 @@ export default function App() {
                     <header>
                       <strong>{f.author}</strong>
                       <span><span className="cat-dot" style={{ background: '#e5484d' }} />
-                        {f.jobOffer || f.type === '工作邀請' ? '工作邀請' : f.type} · {f.at}</span>
+                        {f.jobOffer || f.type === '工作邀請' ? '工作邀請' : f.type} · {displayTime(f.at)}</span>
                     </header>
                     {isConfirmable(f) ? entryBody(f) : <p>{f.text}</p>}
                     <div className={isConfirmable(f) ? 'confirm-row' : 'reply-actions'}>
@@ -2670,7 +2683,7 @@ export default function App() {
                 {(player[`${showHistory}Log`] || []).length ? (
                   <ul className="history-list">
                     {[...(player[`${showHistory}Log`] || [])].reverse().map((h, i) => (
-                      <li key={i}><span>{h.at}</span>{h.text || '（未填）'}</li>
+                      <li key={i}><span>{displayTime(h.at)}</span>{h.text || '（未填）'}</li>
                     ))}
                   </ul>
                 ) : <p>冇過去紀錄。</p>}
@@ -2733,7 +2746,7 @@ export default function App() {
                   .map((f) => (
                     <div key={f.id} className={f.author === player.name ? 'bubble mine' : 'bubble'}>
                       <header>{f.author}{f.contact ? ` → ${f.contact}` : ''}
-                        <span>{f.type} · {f.at}</span></header>
+                        <span>{f.type} · {displayTime(f.at)}</span></header>
                       <p>{f.text}</p>
                     </div>
                   ))}
