@@ -1125,10 +1125,11 @@ export default function App() {
   }, [player?.lastSleepDate, state.loggedIn])
   const contacts = useMemo(() => {
     if (!player) return []
-    const npc = (player.job === 'saltfarm' || player.everSaltfarm)
+    const atSaltfarm = player.job === 'saltfarm' || player.jobLabel === '官堂鹽田'
+    const npc = (atSaltfarm || player.everSaltfarm)
       ? CORE_CONTACTS.map((c) => ({
         ...c, main: true,
-        active: player.job === 'saltfarm'
+        active: atSaltfarm
           || (player.befriendedContacts || []).includes(c.name),
       })) : []
     const mine = (player.contacts || [])
@@ -2771,12 +2772,10 @@ export default function App() {
                   disabled={!(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
                   onChange={(e) => setChatText(e.target.value)} />
                 <button type="button" className="primary"
-                  disabled={!chatText.trim()
-                    || !(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
+                  disabled={!(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
                   onClick={() => setConfirmChat('對話')}>對話</button>
                 <button type="button" className="primary"
-                  disabled={!chatText.trim()
-                    || !(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
+                  disabled={!(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
                   onClick={() => { setTradeItemIds([]); setConfirmChat('交易') }}>交易</button>
               </div>
               {confirmChat && (
@@ -2809,7 +2808,7 @@ export default function App() {
                       同埋 {actionCost(player, confirmChat)} 精神
                       （你而家有 {spiritOf(player)}/{spiritMax(player)}）。</p>
                     <div className="check-row">
-                      <button type="button" className="primary"
+                      <button type="button" className="primary" disabled={!chatText.trim()}
                         onClick={() => submitChat(confirmChat)}>確認</button>
                       <button type="button" className="ghost"
                         onClick={() => setConfirmChat(null)}>取消</button>
