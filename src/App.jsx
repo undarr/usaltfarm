@@ -1640,7 +1640,7 @@ export default function App() {
               </div>
               <div className="form-field">
                 <span><span className="req">* </span>你通常幾點瞓覺、幾點起身？</span>
-                <div className="check-row">
+                <div className="check-row time-row">
                   <input type="time" value={form.sleepStart} aria-label="瞓覺時間"
                     onChange={(e) => setForm({ ...form, sleepStart: e.target.value })} />
                   <span>至</span>
@@ -2538,7 +2538,7 @@ export default function App() {
             <div className="modal-backdrop" onClick={() => setSleepDraft(null)}>
               <div className="modal" onClick={(e) => e.stopPropagation()}>
                 <h3>瞓覺時間</h3>
-                <div className="check-row">
+                <div className="check-row time-row">
                   <input type="time" value={sleepDraft.start} aria-label="瞓覺時間"
                     onChange={(e) => setSleepDraft({ ...sleepDraft, start: e.target.value })} />
                   <span>至</span>
