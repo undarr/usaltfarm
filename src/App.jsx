@@ -1262,8 +1262,7 @@ export default function App() {
     ? (jobChoice === 'saltfarm' ? { lat: 22.312, lng: 114.226 } : placePos)
     : player?.workPos
   const routeFrom = !player ? null
-    : actionType === '搵工' ? player.homePos
-    : ['工作', '社交', '探索', '休息'].includes(actionType) ? player.currentPos : null
+    : ['搵工', '工作', '社交', '探索', '休息'].includes(actionType) ? player.currentPos : null
   const routeTo = !player ? null
     : actionType === '搵工' || actionType === '工作' ? officePos
     : actionType === '休息' ? player.homePos
@@ -1404,12 +1403,12 @@ export default function App() {
       setBusy(false)
     }
     if (actionType === '搬屋') setBusy(false)
-    if (actionType === '搵工' && officePos && player.homePos) {
+    if (actionType === '搵工' && officePos && player.currentPos) {
       let jobRoute = shownRoute && !shownRoute.loading && !shownRoute.error
         ? shownRoute : null
       if (!jobRoute) {
         setBusy(true)
-        try { jobRoute = await routeBetween(player.homePos, officePos) } catch { jobRoute = null }
+        try { jobRoute = await routeBetween(player.currentPos, officePos) } catch { jobRoute = null }
       }
       if (jobRoute) {
         setBusy(true)
