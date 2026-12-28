@@ -455,7 +455,7 @@ function emojiMarker(map, pos, emoji, label) {
     icon: window.L.divIcon({ className: 'home-marker', html: emoji, iconSize: [24, 24], iconAnchor: [12, 12] }),
   }).addTo(map).bindTooltip(label)
 }
-function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, markerEmoji, readOnly, labelOnTop, route, routeColor, hideLabel, animate, onAnimationDone }) {
+function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, markerEmoji, readOnly, labelOnTop, route, routeColor, dashedRoute, hideLabel, animate, onAnimationDone }) {
   const ref = React.useRef(null)
   const mapRef = React.useRef(null)
   const markerRef = React.useRef(null)
@@ -466,14 +466,14 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
   const propsRef = React.useRef({})
   propsRef.current = { homePos, workPos, currentPos, selectedPos, markerEmoji, animate }
   const routeRef = React.useRef(null)
-  routeRef.current = { route, routeColor }
+  routeRef.current = { route, routeColor, dashedRoute }
   const [msg, setMsg] = React.useState('')
   function drawRoute(map) {
     if (routeLayerRef.current) { routeLayerRef.current.remove(); routeLayerRef.current = null }
-    const { route: r, routeColor: color } = routeRef.current
-    if (!r || !r.flatPolyline || r.flatPolyline.length < 4) return
+    const { route: r, routeColor: color, dashedRoute: dr } = routeRef.current
+    if ((!r || !r.flatPolyline || r.flatPolyline.length < 4) && (!dr || !dr.flatPolyline)) return
     const pts = []
-    for (let i = 0; i < r.flatPolyline.length; i += 2) {
+    for (let i = 0; r && r.flatPolyline && i < r.flatPolyline.length; i += 2) {
       pts.push([r.flatPolyline[i], r.flatPolyline[i + 1]])
     }
     const group = window.L.layerGroup()
@@ -488,13 +488,22 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
         segStart = i
       }
     }
+    if (dr && dr.flatPolyline && dr.flatPolyline.length >= 4) {
+      const dpts = []
+      for (let i = 0; i < dr.flatPolyline.length; i += 2) {
+        dpts.push([dr.flatPolyline[i], dr.flatPolyline[i + 1]])
+      }
+      window.L.polyline(dpts, {
+        color: '#2563eb', weight: 3, opacity: 0.7, dashArray: '6 8',
+      }).addTo(group)
+    }
     group.addTo(map)
     routeLayerRef.current = group
   }
   React.useEffect(() => {
     if (animate) return
     if (mapRef.current && window.L) drawRoute(mapRef.current)
-  }, [route, routeColor, animate])
+  }, [route, routeColor, dashedRoute, animate])
   React.useEffect(() => {
     const map = mapRef.current
     if (!map || !window.L) return
@@ -1310,7 +1319,7 @@ export default function App() {
   useEffect(() => {
     if (!returnKey) { setReturnInfo(null); return }
     if (returnCacheRef.current[returnKey] != null) {
-      setReturnInfo({ key: returnKey, cost: returnCacheRef.current[returnKey] })
+      setReturnInfo({ key: returnKey, ...returnCacheRef.current[returnKey] })
       return
     }
     let cancelled = false
@@ -1318,14 +1327,19 @@ export default function App() {
       .then((res) => {
         if (cancelled) return
         const cost = res ? transportCost(player, res.totalDist) : 0
-        returnCacheRef.current[returnKey] = cost
-        setReturnInfo({ key: returnKey, cost })
+        const info = res
+          ? { cost, totalDist: res.totalDist, flatPolyline: res.flatPolyline }
+          : { cost }
+        returnCacheRef.current[returnKey] = info
+        setReturnInfo({ key: returnKey, ...info })
       })
       .catch(() => { if (!cancelled) setReturnInfo({ key: returnKey, cost: 0 }) })
     return () => { cancelled = true }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [returnKey])
   const returnCost = returnInfo && returnInfo.key === returnKey ? returnInfo.cost : 0
+  const homeRoute = actionType === '搵工' && returnInfo && returnInfo.key === returnKey
+    && returnInfo.flatPolyline ? returnInfo : null
   const reserveCost = !player || actionType === '搬屋' || destIsHome ? 0
     : Math.max(returnCost, !atHome || destPos ? 1 : 0)
   const travelToDest = ['社交', '探索', '工作', '搵工'].includes(actionType)
@@ -1347,6 +1361,26 @@ export default function App() {
         {['社交', '探索'].includes(actionType)
           && ` · 合共精神 ${actionCost(player, actionType) + shownRoute.travel}`}
       </p>
+    )
+  }
+
+  function jobRouteLines() {
+    if (!routeTo) return <p className="fineprint">撳地圖揀地點之後，會顯示路程同交通精神。</p>
+    if (!shownRoute || shownRoute.loading) return <p className="fineprint">計緊路程…</p>
+    if (shownRoute.error) return <p className="fineprint">搵唔到去嗰度嘅路。</p>
+    return (
+      <>
+        {homeRoute && (
+          <p className="fineprint">
+            屋企去公司：路程 {routeKm(homeRoute.totalDist)} ·
+            交通精神 {homeRoute.cost}
+          </p>
+        )}
+        <p className="fineprint">
+          而家去公司：路程 {routeKm(shownRoute.totalDist)} ·
+          交通精神 {shownRoute.travel}
+        </p>
+      </>
     )
   }
   async function submitAction(e) {
@@ -2201,8 +2235,8 @@ export default function App() {
                 {jobChoice === 'saltfarm' ? (
                   <>
                     <p className="fineprint">工作地點：駱駝漆大廈第二座（鹽倉）</p>
-                    <PinMap value="官堂（駱駝漆大廈第二座）" onChange={() => {}} homePos={player.homePos} workPos={{ lat: 22.312, lng: 114.226 }} currentPos={player.currentPos} readOnly labelOnTop route={shownRoute} routeColor="#2563eb" animate={travelAnim} onAnimationDone={travelDone} />
-                    {routeLine('屋企去公司：')}
+                    <PinMap value="官堂（駱駝漆大廈第二座）" onChange={() => {}} homePos={player.homePos} workPos={{ lat: 22.312, lng: 114.226 }} currentPos={player.currentPos} readOnly labelOnTop route={shownRoute} routeColor="#2563eb" dashedRoute={homeRoute} animate={travelAnim} onAnimationDone={travelDone} />
+                    {jobRouteLines()}
                   </>
                 ) : (
                   <>
@@ -2212,8 +2246,8 @@ export default function App() {
                         onChange={(e) => setJobOther(e.target.value)} />
                     </label>
                     <p className="fineprint">喺邊度做？撳地圖揀地點。</p>
-                    <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos); setFrozenRoute(null) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} markerEmoji="🏢" selectedPos={placePos} labelOnTop route={shownRoute} routeColor="#2563eb" animate={travelAnim} onAnimationDone={travelDone} />
-                    {routeLine('屋企去公司：')}
+                    <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos); setFrozenRoute(null) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} markerEmoji="🏢" selectedPos={placePos} labelOnTop route={shownRoute} routeColor="#2563eb" dashedRoute={homeRoute} animate={travelAnim} onAnimationDone={travelDone} />
+                    {jobRouteLines()}
                   </>
                 )}
                 {player.quitCooldownUntil
