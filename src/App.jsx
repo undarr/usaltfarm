@@ -1369,18 +1369,12 @@ export default function App() {
     if (!shownRoute || shownRoute.loading) return <p className="fineprint">計緊路程…</p>
     if (shownRoute.error) return <p className="fineprint">搵唔到去嗰度嘅路。</p>
     return (
-      <>
-        {homeRoute && (
-          <p className="fineprint">
-            屋企去公司：路程 {routeKm(homeRoute.totalDist)} ·
-            交通精神 {homeRoute.cost}
-          </p>
-        )}
-        <p className="fineprint">
-          而家去公司：路程 {routeKm(shownRoute.totalDist)} ·
-          交通精神 {shownRoute.travel}
-        </p>
-      </>
+      <p className="fineprint">
+        {homeRoute
+          && `屋企去公司：路程 ${routeKm(homeRoute.totalDist)} · 交通精神 ${homeRoute.cost}, `}
+        而家去公司：路程 {routeKm(shownRoute.totalDist)} ·
+        交通精神 {shownRoute.travel}
+      </p>
     )
   }
   async function submitAction(e) {
