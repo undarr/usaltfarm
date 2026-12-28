@@ -2102,7 +2102,7 @@ export default function App() {
                 </>)
               : (<>
                   <p className="fineprint">
-                    （行動）🎲 d20 = {choice.roll}（{f.dmReply.skill} {fmtMod(choice.bonus)}）
+                    （{f.dmReply.action}）🎲 d20 = {choice.roll}（{f.dmReply.skill} {fmtMod(choice.bonus)}）
                     {' '}= <strong>{choice.total}</strong>
                     {choice.roll === 20 ? '（大成功！）' : choice.roll === 1 ? '（大失敗…）' : ''}
                   </p>
