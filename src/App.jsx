@@ -861,6 +861,7 @@ export default function App() {
   const [syncMsg, setSyncMsg] = useState(() => (state.loggedIn && !state.session
     ? '舊本地紀錄未連接後端，請登出後重新登記或登入。' : ''))
   const [jobChoice, setJobChoice] = useState('saltfarm')
+  const [dmPendingChoice, setDmPendingChoice] = useState({})
   const [jobOther, setJobOther] = useState('')
   const [authTab, setAuthTab] = useState('login')
   const [loginForm, setLoginForm] = useState({ name: state.player?.realName || '', pin: '' })
@@ -2031,6 +2032,7 @@ export default function App() {
     .filter((f) => isPendingReply(f, player.name, player.confirmedEntryIds))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
   function isPendingDm(f) {
+    if (f.dmReply && (player.dmChoices || {})[f.id]) return false
     if (f.dmReply && !(player.dmChoices || {})[f.id]) return true
     if (f.dmResolved) return false
     if (f.pendingDm) return true
@@ -2076,17 +2078,26 @@ export default function App() {
         return (<>
           <div className="entry-divider" />
           <p>{f.dmReply.main}</p>
-          {!choice && f.author === player.name && (
+          {!choice && f.author === player.name && (<>
             <div className="dm-choice-row">
-              <button type="button" className="primary"
-                onClick={() => chooseDm(f, 'action')}>
+              <button type="button"
+                className={dmPendingChoice[f.id] === 'action' ? 'primary pill-selected' : 'primary'}
+                onClick={() => setDmPendingChoice((d) => ({ ...d, [f.id]: 'action' }))}>
                 {f.dmReply.action}（{f.dmReply.skill} {f.dmReply.threshold}）
               </button>
-              <button type="button" onClick={() => chooseDm(f, 'leave')}>
+              <button type="button"
+                className={dmPendingChoice[f.id] === 'leave' ? 'primary pill-selected' : 'primary'}
+                onClick={() => setDmPendingChoice((d) => ({ ...d, [f.id]: 'leave' }))}>
                 離開
               </button>
             </div>
-          )}
+            {dmPendingChoice[f.id] && (
+              <div className="confirm-row">
+                <button type="button" className="primary"
+                  onClick={() => chooseDm(f, dmPendingChoice[f.id])}>確認</button>
+              </div>
+            )}
+          </>)}
           {choice && (<>
             <div className="entry-divider" />
             {choice.choice === 'leave'
