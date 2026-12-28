@@ -25,22 +25,22 @@ const SKILLS = [
   ['威嚇 Intimidation', 'CHA'], ['表演 Performance', 'CHA'], ['遊說 Persuasion', 'CHA'],
 ]
 const JOBS = [
-  { id: 'saltfarm', label: '官堂鹽田', desc: '曬鹽、稱鹽、記帳。安全，但人工低。' },
+  { id: 'saltfarm', label: '官堂鹽地', desc: '曬鹽、稱鹽、記帳。安全，但人工低。' },
   { id: 'shiu', label: '邵氏堂（港島）', desc: '邵家嘅堂口，管香港大學同中環。' },
   { id: 'lau', label: '劉氏堂（將軍澳／西貢）', desc: '劉家主家，阿烈話事。船同出路喺佢哋手。' },
-  { id: 'wut', label: '胡氏堂（黃大仙／官堂）', desc: '空手道宗師創立，紀律嚴明。鹽田喺佢哋地頭。' },
+  { id: 'wut', label: '胡氏堂（黃大仙／官堂）', desc: '空手道宗師創立，紀律嚴明。鹽地喺佢哋地頭。' },
   { id: 'cheung', label: '張氏堂（深水埗／油尖旺）', desc: 'Nigel 啱啱上位，藥同錢都喺嗰邊。' },
   { id: 'melexia', label: 'Melexia Stanley（尖沙咀）', desc: '政府嘅科技同財務支援。' },
   { id: 'other', label: '其他／自己做', desc: '散工、走私、教書、乜都得，自己寫。' },
 ]
 const CORE_CONTACTS = [
-  { name: '阿衛', role: '鹽田總管', job: 'saltfarm', main: true, lastSeen: '鹽田' },
-  { name: '塔米', role: '接待 / 外聯', job: 'saltfarm', main: true, lastSeen: '鹽田門口' },
+  { name: '阿衛', role: '鹽地總管', job: 'saltfarm', main: true, lastSeen: '鹽地' },
+  { name: '塔米', role: '接待 / 外聯', job: 'saltfarm', main: true, lastSeen: '鹽地門口' },
   { name: '樂斯', role: '帳房', job: 'saltfarm', main: true, lastSeen: '鹽倉（駱駝漆大廈二期）' },
   { name: '阿高', role: '稱鹽員 / 記錄員', job: 'saltfarm', main: true, lastSeen: '大秤旁邊' },
 ]
 const PLACES = [
-  { name: '官堂鹽田', x: 72, y: 52, lat: 22.312, lng: 114.226 }, { name: '官堂', x: 70, y: 48, lat: 22.313, lng: 114.226 },
+  { name: '官堂鹽地', x: 72, y: 52, lat: 22.312, lng: 114.226 }, { name: '官堂', x: 70, y: 48, lat: 22.313, lng: 114.226 },
   { name: '九龍城', x: 58, y: 50, lat: 22.328, lng: 114.191 }, { name: '旺角', x: 52, y: 52, lat: 22.319, lng: 114.169 },
   { name: '尖沙咀', x: 52, y: 60, lat: 22.298, lng: 114.172 }, { name: '深水埗', x: 48, y: 48, lat: 22.331, lng: 114.162 },
   { name: '黃大仙', x: 62, y: 44, lat: 22.342, lng: 114.193 }, { name: '將軍澳', x: 80, y: 58, lat: 22.308, lng: 114.26 },
@@ -52,8 +52,8 @@ const PLACES = [
   { name: '寶琳', x: 78, y: 54, lat: 22.322, lng: 114.255 }, { name: '長洲', x: 30, y: 78, lat: 22.208, lng: 114.028 },
 ]
 const REMOVED_SEED_TEXTS = [
-  '2021年12月22日，官堂鹽田正式開工。寒港嘅冬天好凍，鹽係錢，鹽係命。嚟到嘅人，先食一碗熱粥，然後開工。',
-  '「新嚟嘅，記住三件事：鹽唔好濕水，夜晚唔好一個人出官堂，有人問你鹽田嘅事，唔好亂答。」',
+  '2021年12月22日，官堂鹽地正式開工。寒港嘅冬天好凍，鹽係錢，鹽係命。嚟到嘅人，先食一碗熱粥，然後開工。',
+  '「新嚟嘅，記住三件事：鹽唔好濕水，夜晚唔好一個人出官堂，有人問你鹽地嘅事，唔好亂答。」',
 ]
 function isRemovedSeed(f) {
   return f && (f.id === 'seed-1' || f.id === 'seed-2' || REMOVED_SEED_TEXTS.includes(f.text))
@@ -122,7 +122,7 @@ function isPendingReply(f, playerName, confirmedIds) {
 const HK_BOUNDS = [[22.13, 113.82], [22.58, 114.46]]
 const SEED_GAME_NOTES = [
   { id: 'dm-world-intro', from: 'DM', title: '寒港',
-    body: '寒港係 #817 嘅香港：科技落後，好多人捱餓，黑幫、打劫、販毒、詐騙周圍都係。官堂鹽田喺官堂灣，2021年12月22日開工，好似五十年代嘅鹽田咁。你唔一定要加入鹽田——佢係一個安全嘅中心，提供工作機會。加入，你會識到五位核心成員；唔加入，你可以喺寒港四圍行，可能會撞到其他玩家。而官堂出面好危險。',
+    body: '寒港係 #817 嘅香港：科技落後，好多人捱餓，黑幫、打劫、販毒、詐騙周圍都係。官堂鹽地喺官堂灣，2021年12月22日開工，好似五十年代嘅鹽地咁。你唔一定要加入鹽地——佢係一個安全嘅中心，提供工作機會。加入，你會識到五位核心成員；唔加入，你可以喺寒港四圍行，可能會撞到其他玩家。而官堂出面好危險。',
     date: '2021年12月22日' },
 ]
 const ITEM_PLACES = { self: '身上', home: '屋企' }
@@ -1125,7 +1125,7 @@ export default function App() {
   }, [player?.lastSleepDate, state.loggedIn])
   const contacts = useMemo(() => {
     if (!player) return []
-    const atSaltfarm = player.job === 'saltfarm' || player.jobLabel === '官堂鹽田'
+    const atSaltfarm = player.job === 'saltfarm' || player.jobLabel === '官堂鹽地'
     const npc = (atSaltfarm || player.everSaltfarm)
       ? CORE_CONTACTS.map((c) => ({
         ...c, main: true,
@@ -1359,7 +1359,7 @@ export default function App() {
     if (actionType === '搵工' && jobChoice === 'saltfarm'
       && player.saltfarmCooldownUntil
       && Date.now() < player.saltfarmCooldownUntil) {
-      setActionError('你拒絕咗鹽田份工，未來兩日唔可以再申請官堂鹽田。')
+      setActionError('你拒絕咗鹽地份工，未來兩日唔可以再申請官堂鹽地。')
       return
     }
     if (!actionText.trim()
@@ -1427,7 +1427,7 @@ export default function App() {
         : /胡氏|黃大仙/.test(jobOther) ? 'wut'
         : /張氏|深水埗|油尖旺/.test(jobOther) ? 'cheung'
         : /Melexia|尖沙咀/i.test(jobOther) ? 'melexia' : 'other'
-      const label = jobChoice === 'saltfarm' ? '官堂鹽田'
+      const label = jobChoice === 'saltfarm' ? '官堂鹽地'
         : `${jobOther.trim() || '其他'}${place ? `（${place}）` : ''}`
       if (jobChoice === 'saltfarm') {
         jobUpdate = { currentPos: officePos || player.currentPos }
@@ -1481,10 +1481,10 @@ export default function App() {
     } : null
     const ahGoText = actionType === '搵工' && jobChoice === 'saltfarm' ? (
       roll + bonus >= 15
-        ? `阿高望住${player.name}，點咗兩下頭：「講嘢有條理，手腳又乾淨。鹽田而家正缺人，你聽日就嚟開工啦。人工唔高，但三餐有著落，唔會畀人恰。」佢喺簿上面寫低${player.name}個名，字寫得好端正。`
+        ? `阿高望住${player.name}，點咗兩下頭：「講嘢有條理，手腳又乾淨。鹽地而家正缺人，你聽日就嚟開工啦。人工唔高，但三餐有著落，唔會畀人恰。」佢喺簿上面寫低${player.name}個名，字寫得好端正。`
         : roll + bonus >= 8
-          ? `阿高打量咗${player.name}一陣，搲吓頭：「嗯……都唔係唔得。鹽田唔養閒人，不過你肯做，我就肯收。聽日嚟開工，先試吓曬鹽，唔啱先再算。」佢喺簿上面寫低${player.name}個名。`
-          : `阿高聽到一半已經皺晒眉，差啲想趕${player.name}走。最後佢嘆咗口氣：「唉，寒港而家咁嘅環境，邊個都唔易。鹽田仲有位，你聽日嚟開工啦——不過我講明，唔好偷懶，我隻眼會望住你。」佢勉勉強強喺簿上面寫低${player.name}個名。`
+          ? `阿高打量咗${player.name}一陣，搲吓頭：「嗯……都唔係唔得。鹽地唔養閒人，不過你肯做，我就肯收。聽日嚟開工，先試吓曬鹽，唔啱先再算。」佢喺簿上面寫低${player.name}個名。`
+          : `阿高聽到一半已經皺晒眉，差啲想趕${player.name}走。最後佢嘆咗口氣：「唉，寒港而家咁嘅環境，邊個都唔易。鹽地仲有位，你聽日嚟開工啦——不過我講明，唔好偷懶，我隻眼會望住你。」佢勉勉強強喺簿上面寫低${player.name}個名。`
     ) : null
     if (ahGoText) entry.text = `${entry.text}\n----\n${ahGoText}`
     const logStamp = `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`
@@ -1595,7 +1595,7 @@ export default function App() {
       <div className="page login-page">
         <header className="hero">
           <p className="hero-kicker">#817 寒港 · 官堂</p>
-          <h1>寒港官堂鹽田</h1>
+          <h1>寒港官堂鹽地</h1>
           <p className="hero-sub">
             一個為期至少五年、實時進行嘅文字角色扮演遊戲。
             <br />
@@ -1603,7 +1603,7 @@ export default function App() {
           </p>
           <p className="hero-note">
             寒港比你認識嘅香港落後好多。好多人捱餓，黑幫、打劫、販毒、詐騙周圍都係。
-            官堂鹽田今日開工——你嚟呢度做嘢，故事由呢度開始。
+            官堂鹽地今日開工——你嚟呢度做嘢，故事由呢度開始。
           </p>
         </header>
 
@@ -1628,7 +1628,7 @@ export default function App() {
                   onChange={(e) => setLoginForm({ ...loginForm, pin: e.target.value })} />
               </label>
               {loginError && <p className="error">{loginError}</p>}
-              <button type="submit" className="primary" disabled={authBusy}>{authBusy ? '登入緊…' : '登入鹽田'}</button>
+              <button type="submit" className="primary" disabled={authBusy}>{authBusy ? '登入緊…' : '登入鹽地'}</button>
             </form>
           ) : (
             <form className="auth-form" onSubmit={createCharacter}>
@@ -1657,17 +1657,17 @@ export default function App() {
                 </select>
               </label>
               <label>
-                邊個帶你入鹽田
+                邊個帶你入鹽地
                 <input value={form.referredBy} placeholder="例如：Terence、BBQ 個 frd"
                   onChange={(e) => setForm({ ...form, referredBy: e.target.value })} />
               </label>
               <label>
-                點解當初會入鹽田
+                點解當初會入鹽地
                 <input value={form.whyJoined} placeholder="例如：有班一齊玩血染嘅人"
                   onChange={(e) => setForm({ ...form, whyJoined: e.target.value })} />
               </label>
               <label>
-                你幾時入鹽田
+                你幾時入鹽地
                 <input value={form.joinedWhen} placeholder="例如：07/2026"
                   onChange={(e) => setForm({ ...form, joinedWhen: e.target.value })} />
               </label>
@@ -1716,7 +1716,7 @@ export default function App() {
                   onChange={(e) => setForm({ ...form, skills: e.target.value })} />
               </label>
               <label>
-                你喺{formatDate(today)}有啲咩人生目標？有冇話想嚟鹽田做咩？想達到咩理想？
+                你喺{formatDate(today)}有啲咩人生目標？有冇話想嚟鹽地做咩？想達到咩理想？
                 <textarea value={form.goal} rows={2}
                   placeholder="例如：我想世界和平／我想做獨權者／我想同 XX 結婚／我想好有錢"
                   onChange={(e) => setForm({ ...form, goal: e.target.value })} />
@@ -1925,7 +1925,7 @@ export default function App() {
       } else if (choice === 'wait') {
         if (workState.weather.includes('雨')) { pay = 0; text = '落雨喇，鹵水被沖淡，今日白做。' }
         else { pay = 10; text = '你決定等一日，先做雜務，人工少啲，鹵水繼續濃縮。' }
-      } else { pay = 15; text = '你放水重曬，保住鹽田，今日人工照計雜務。' }
+      } else { pay = 15; text = '你放水重曬，保住鹽地，今日人工照計雜務。' }
     } else if (player.job === 'lau' && ['main', 'small', 'refuse'].includes(choice)) {
       const roll = 1 + Math.floor(Math.random() * 20) + modifier(player.stats.DEX)
       const truth = workState.cargo.truth
@@ -2006,7 +2006,7 @@ export default function App() {
     if (f.dmResolved) return false
     if (f.pendingDm) return true
     if (['社交', '探索'].includes(f.type)) return true
-    return f.type === '搵工' && !(f.text || '').includes('官堂鹽田')
+    return f.type === '搵工' && !(f.text || '').includes('官堂鹽地')
   }
   const pendingDmActions = state.feed
     .filter((f) => f.author === player.name && isPendingDm(f))
@@ -2041,9 +2041,9 @@ export default function App() {
     const now = new Date()
     setState((s) => ({
       ...s,
-      player: { ...s.player, job: 'saltfarm', jobLabel: '官堂鹽田', everSaltfarm: true,
+      player: { ...s.player, job: 'saltfarm', jobLabel: '官堂鹽地', everSaltfarm: true,
         workPos: { lat: 22.312, lng: 114.226 },
-        jobLog: s.player.jobLabel && s.player.jobLabel !== '官堂鹽田'
+        jobLog: s.player.jobLabel && s.player.jobLabel !== '官堂鹽地'
           ? [...(s.player.jobLog || []),
             { text: s.player.jobLabel,
               at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}` }]
@@ -2125,7 +2125,7 @@ export default function App() {
             setState({ player: null, loggedIn: false, feed: [], notes: [], chats: [], session: null })
           }}>↺ 重置</button>
         <div>
-          <h1>寒港官堂鹽田</h1>
+          <h1>寒港官堂鹽地</h1>
           <p>{formatDate(today)} · {player.name}
             {player.jobLabel ? ` · ${player.jobLabel}` : ' · 未有工'}</p>
         </div>
@@ -2195,7 +2195,7 @@ export default function App() {
                 <label>
                   揀一份工
                   <select value={jobChoice} onChange={(e) => setJobChoice(e.target.value)}>
-                    <option value="saltfarm">官堂鹽田</option>
+                    <option value="saltfarm">官堂鹽地</option>
                     <option value="other">其他</option>
                   </select>
                 </label>
@@ -2223,7 +2223,7 @@ export default function App() {
                 )}
                 {jobChoice === 'saltfarm' && player.saltfarmCooldownUntil
                   && Date.now() < player.saltfarmCooldownUntil && (
-                  <p className="error">你拒絕咗鹽田份工，未來兩日唔可以再申請官堂鹽田。</p>
+                  <p className="error">你拒絕咗鹽地份工，未來兩日唔可以再申請官堂鹽地。</p>
                 )}
                 <button type="submit" className="primary" disabled={busy || spiritShort || napping || travelAnim
                   || (jobChoice === 'saltfarm' && ((player.saltfarmCooldownUntil
@@ -2585,9 +2585,9 @@ export default function App() {
               { label: '真男／女', value: player.gender },
               { label: '瞓覺時間', sleep: true,
                 value: `${player.sleepStart || '23:30'} 至 ${player.sleepEnd || '07:00'}（每晚恢復 ${sleepRecovery(player.sleepStart, player.sleepEnd)} 精神）` },
-              { label: '邊個帶你入鹽田', value: player.referredBy || '（未填）' },
-              { label: '點解當初會入鹽田', value: player.whyJoined || '（未填）' },
-              { label: '幾時入鹽田', value: player.joinedWhen || '（未填）' },
+              { label: '邊個帶你入鹽地', value: player.referredBy || '（未填）' },
+              { label: '點解當初會入鹽地', value: player.whyJoined || '（未填）' },
+              { label: '幾時入鹽地', value: player.joinedWhen || '（未填）' },
               { label: '出生日期', value: player.birthdate
                 ? `${player.birthdate}（今日你 ${ageOn(player.birthdate, new Date())} 歲，喺${formatDate(today)}，你 ${ageOn(player.birthdate, today)} 歲。）`
                 : '（未填）' },
