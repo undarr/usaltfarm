@@ -2032,7 +2032,8 @@ export default function App() {
     .filter((f) => isPendingReply(f, player.name, player.confirmedEntryIds))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
   function isPendingDm(f) {
-    if (f.dmReply && (player.dmChoices || {})[f.id]) return false
+    if (f.dmReply && (player.dmChoices || {})[f.id]?.confirmed) return false
+    if (f.dmReply && (player.dmChoices || {})[f.id]) return true
     if (f.dmReply && !(player.dmChoices || {})[f.id]) return true
     if (f.dmResolved) return false
     if (f.pendingDm) return true
@@ -2067,7 +2068,7 @@ export default function App() {
       <p>{parts[0]}</p>
       {f.dice && (
         <p className="fineprint">
-          🎲 d20 = {f.dice.roll}
+          {f.dmReply ? `（${f.type}）` : ''}🎲 d20 = {f.dice.roll}
           {f.dice.skill ? `（${f.dice.skill} ${fmtMod(f.dice.bonus)}）` : ''}
           {' '}= <strong>{f.dice.total}</strong>
           {f.dice.roll === 20 ? '（大成功！）' : f.dice.roll === 1 ? '（大失敗…）' : ''}
@@ -2099,17 +2100,28 @@ export default function App() {
             )}
           </>)}
           {choice && (<>
-            <div className="entry-divider" />
             {choice.choice === 'leave'
-              ? <p>你離開咗。</p>
+              ? (<>
+                  <div className="entry-divider" />
+                  <p>你離開咗。</p>
+                </>)
               : (<>
                   <p className="fineprint">
-                    🎲 d20 = {choice.roll}（{f.dmReply.skill} {fmtMod(choice.bonus)}）
+                    （行動）🎲 d20 = {choice.roll}（{f.dmReply.skill} {fmtMod(choice.bonus)}）
                     {' '}= <strong>{choice.total}</strong>
                     {choice.roll === 20 ? '（大成功！）' : choice.roll === 1 ? '（大失敗…）' : ''}
                   </p>
+                  <div className="entry-divider" />
                   <p>{choice.success ? f.dmReply.success : f.dmReply.fail}</p>
                 </>)}
+            {!choice.confirmed && f.author === player.name && (
+              <div className="confirm-row">
+                <button type="button" className="primary"
+                  onClick={() => setState((st) => ({ ...st, player: { ...st.player,
+                    dmChoices: { ...(st.player.dmChoices || {}),
+                      [f.id]: { ...choice, confirmed: true } } } }))}>確認</button>
+              </div>
+            )}
           </>)}
         </>)
       })()}
