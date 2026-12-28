@@ -861,7 +861,6 @@ export default function App() {
   const [syncMsg, setSyncMsg] = useState(() => (state.loggedIn && !state.session
     ? '舊本地紀錄未連接後端，請登出後重新登記或登入。' : ''))
   const [jobChoice, setJobChoice] = useState('saltfarm')
-  const [dmPendingChoice, setDmPendingChoice] = useState({})
   const [jobOther, setJobOther] = useState('')
   const [authTab, setAuthTab] = useState('login')
   const [loginForm, setLoginForm] = useState({ name: state.player?.realName || '', pin: '' })
@@ -2040,8 +2039,12 @@ export default function App() {
     if (['社交', '探索'].includes(f.type)) return true
     return f.type === '搵工' && !(f.text || '').includes('官堂鹽地')
   }
+  const dmActionCards = state.feed
+    .filter((f) => f.author === player.name && f.dmReply
+      && !(player.dmChoices || {})[f.id]?.confirmed)
+    .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
   const pendingDmActions = state.feed
-    .filter((f) => f.author === player.name && isPendingDm(f))
+    .filter((f) => f.author === player.name && !f.dmReply && isPendingDm(f))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
   function chooseDm(f, choice) {
     const reply = f.dmReply
@@ -2079,26 +2082,18 @@ export default function App() {
         return (<>
           <div className="entry-divider" />
           <p>{f.dmReply.main}</p>
-          {!choice && f.author === player.name && (<>
+          {!choice && f.author === player.name && (
             <div className="dm-choice-row">
-              <button type="button"
-                className={dmPendingChoice[f.id] === 'action' ? 'primary pill-selected' : 'primary'}
-                onClick={() => setDmPendingChoice((d) => ({ ...d, [f.id]: 'action' }))}>
+              <button type="button" className="primary"
+                onClick={() => chooseDm(f, 'action')}>
                 {f.dmReply.action}（{f.dmReply.skill} {f.dmReply.threshold}）
               </button>
-              <button type="button"
-                className={dmPendingChoice[f.id] === 'leave' ? 'primary pill-selected' : 'primary'}
-                onClick={() => setDmPendingChoice((d) => ({ ...d, [f.id]: 'leave' }))}>
+              <button type="button" className="primary"
+                onClick={() => chooseDm(f, 'leave')}>
                 離開
               </button>
             </div>
-            {dmPendingChoice[f.id] && (
-              <div className="confirm-row">
-                <button type="button" className="primary"
-                  onClick={() => chooseDm(f, dmPendingChoice[f.id])}>確認</button>
-              </div>
-            )}
-          </>)}
+          )}
           {choice && (<>
             {choice.choice === 'leave'
               ? (<>
@@ -2179,7 +2174,7 @@ export default function App() {
             {f.contact ? ` · 同${f.contact}` : ''} · {displayTime(f.at)}</span>
         </header>
         {entryBody(f, true)}
-        {pending && <p className="pending-dm">待DM裁決</p>}
+        {pending && !f.dmReply && <p className="pending-dm">待DM裁決</p>}
       </article>
     )
   }
@@ -2525,10 +2520,11 @@ export default function App() {
               </>
             )}
           </form>
-          {pendingReplies.length > 0 && (
+          {(pendingReplies.length > 0 || dmActionCards.length > 0) && (
             <div className="reply-section">
               <h2 className="reply-title">回應行動</h2>
               <div className="feed">
+                {dmActionCards.map((f) => feedCard(f))}
                 {pendingReplies.map((f) => (
                   <article key={f.id} className="card feed-item reply-item">
                     <header>
