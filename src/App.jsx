@@ -293,6 +293,7 @@ function splitPlayer(player) {
       jobLog: p.jobLog, homeLog: p.homeLog,
       lastNapDate: p.lastNapDate, napUntil: p.napUntil, napHeal: p.napHeal,
       confirmedEntryIds: p.confirmedEntryIds,
+      dmChoices: p.dmChoices || {},
       rejectedEntryIds: p.rejectedEntryIds,
       everSaltfarm: p.everSaltfarm,
       befriendedContacts: p.befriendedContacts,
@@ -2030,6 +2031,7 @@ export default function App() {
     .filter((f) => isPendingReply(f, player.name, player.confirmedEntryIds))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
   function isPendingDm(f) {
+    if (f.dmReply && !(player.dmChoices || {})[f.id]) return true
     if (f.dmResolved) return false
     if (f.pendingDm) return true
     if (['社交', '探索'].includes(f.type)) return true
@@ -2038,6 +2040,25 @@ export default function App() {
   const pendingDmActions = state.feed
     .filter((f) => f.author === player.name && isPendingDm(f))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
+  function chooseDm(f, choice) {
+    const reply = f.dmReply
+    let result = { choice }
+    if (choice === 'action') {
+      const skill = SKILLS.find(([n]) => n === reply.skill)
+      const bonus = skill
+        ? modifier(player.stats[skill[1]])
+          + (player.proficient?.includes(reply.skill) ? 2 : 0)
+        : 0
+      const roll = 1 + Math.floor(Math.random() * 20)
+      result = { choice, roll, bonus, total: roll + bonus,
+        success: roll + bonus >= reply.threshold }
+    }
+    setState((s) => ({
+      ...s,
+      player: { ...s.player,
+        dmChoices: { ...(s.player.dmChoices || {}), [f.id]: result } },
+    }))
+  }
   function entryBody(f, showStatus) {
     const parts = String(f.text || '').split('\n----\n')
     return (<>
@@ -2050,6 +2071,37 @@ export default function App() {
           {f.dice.roll === 20 ? '（大成功！）' : f.dice.roll === 1 ? '（大失敗…）' : ''}
         </p>
       )}
+      {f.dmReply && (() => {
+        const choice = (player.dmChoices || {})[f.id]
+        return (<>
+          <div className="entry-divider" />
+          <p>{f.dmReply.main}</p>
+          {!choice && f.author === player.name && (
+            <div className="dm-choice-row">
+              <button type="button" className="primary"
+                onClick={() => chooseDm(f, 'action')}>
+                {f.dmReply.action}（{f.dmReply.skill} {f.dmReply.threshold}）
+              </button>
+              <button type="button" onClick={() => chooseDm(f, 'leave')}>
+                離開
+              </button>
+            </div>
+          )}
+          {choice && (<>
+            <div className="entry-divider" />
+            {choice.choice === 'leave'
+              ? <p>你離開咗。</p>
+              : (<>
+                  <p className="fineprint">
+                    🎲 d20 = {choice.roll}（{f.dmReply.skill} {fmtMod(choice.bonus)}）
+                    {' '}= <strong>{choice.total}</strong>
+                    {choice.roll === 20 ? '（大成功！）' : choice.roll === 1 ? '（大失敗…）' : ''}
+                  </p>
+                  <p>{choice.success ? f.dmReply.success : f.dmReply.fail}</p>
+                </>)}
+          </>)}
+        </>)
+      })()}
       {parts.length > 1 && (<>
         <div className="entry-divider" />
         <p>{parts.slice(1).join('\n----\n')}</p>

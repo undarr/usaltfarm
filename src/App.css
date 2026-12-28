@@ -167,3 +167,4 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .chat-composer textarea { flex: 1; min-width: 0; }
 .chat-composer button { flex: 0 0 88px; }
 .pill-selected { outline: 2px solid var(--accent, #2dd4bf); outline-offset: 1px; font-weight: 700; }
+.dm-choice-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
