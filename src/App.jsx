@@ -912,6 +912,8 @@ export default function App() {
   const [chatText, setChatText] = useState('')
   const [confirmChat, setConfirmChat] = useState(null)
   const [tradeItemIds, setTradeItemIds] = useState([])
+  const [tradeOpen, setTradeOpen] = useState(false)
+  const [tradeMoney, setTradeMoney] = useState(0)
   const [workState, setWorkState] = useState(null)
   const [routeInfo, setRouteInfo] = useState(null)
   const [commuted, setCommuted] = useState(false)
@@ -1572,9 +1574,10 @@ export default function App() {
     if (!baseText || !chatSel) return
     const tradeNames = (player.inventory || [])
       .filter((i) => tradeItemIds.includes(i.id)).map((i) => i.name)
-    const text = tradeNames.length
-      ? `${baseText}\n交易物品：${tradeNames.join('、')}`
-      : baseText
+    const offerMoney = Math.min(tradeMoney, player.money || 0)
+    let text = baseText
+    if (tradeNames.length) text += `\n交易物品：${tradeNames.join('、')}`
+    if (offerMoney > 0) text += `\n交易金額：$${offerMoney}`
     const todayStr = formatDate(today)
     const count = player.talkTradeDate === todayStr ? (player.talkTradeCount || 0) : 0
     if (count >= 3) { setActionError('今日對話已經用晒 3 次，聽日再嚟。'); return }
@@ -1612,6 +1615,8 @@ export default function App() {
     }))
     setChatText('')
     setTradeItemIds([])
+    setTradeOpen(false)
+    setTradeMoney(0)
     setConfirmChat(null)
     setActionError('')
   }
@@ -2896,15 +2901,18 @@ export default function App() {
                 <button type="button" className="primary"
                   disabled={!(contacts.find((c) => c.name === chatSel.name)?.active ?? true)
                     || awaitingReplyFrom(state.chats, state.feed, player.name, chatSel.name)}
-                  onClick={() => { setTradeItemIds([]); setConfirmChat('對話') }}>對話</button>
+                  onClick={() => { setTradeItemIds([]); setTradeOpen(false); setTradeMoney(0); setConfirmChat('對話') }}>對話</button>
               </div>
               {confirmChat && (
                 <div className="modal-backdrop" onClick={() => setConfirmChat(null)}>
                   <div className="modal" onClick={(e) => e.stopPropagation()}>
                     <h3>確認對話</h3>
                     <p>{chatText.trim() || '（未輸入訊息）'}</p>
-                    {(<>
-                      <p className="field-label">揀交易物品（可以唔揀）</p>
+                    <p>若想交易, 請{' '}
+                      <button type="button" className="ghost"
+                        onClick={() => setTradeOpen(!tradeOpen)}>選擇揀交易物品</button>
+                    </p>
+                    {tradeOpen && (<>
                       {(player.inventory || []).length === 0
                         ? <p>你冇任何物品。</p>
                         : (
@@ -2917,18 +2925,25 @@ export default function App() {
                                   onClick={() => setTradeItemIds(selected
                                     ? tradeItemIds.filter((id) => id !== item.id)
                                     : [...tradeItemIds, item.id])}>
-                                  {selected ? '✓ ' : ''}{item.name} · {fmtKg(item.weight)} · ${item.sellPrice} · {item.place === 'home' ? '屋企' : '身上'}
+                                  {selected ? '✓ ' : ''}{item.name} · {fmtKg(item.weight)} · ${item.sellPrice}
                                 </button>
                               )
                             })}
                           </div>
                         )}
+                      <label>
+                        交易金額 ${Math.min(tradeMoney, player.money || 0)} / ${player.money || 0}
+                        <input type="range" min="0" max={player.money || 0} step="1"
+                          value={Math.min(tradeMoney, player.money || 0)}
+                          onChange={(e) => setTradeMoney(Number(e.target.value))} />
+                      </label>
                     </>)}
                     <p>每日最多對話 3 次。呢次對話會用今日對話次數 1 次
                       （已用 {player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/3），
                       同埋 {actionCost(player, '對話')} 精神
                       （你而家有 {spiritOf(player)}/{spiritMax(player)}）。</p>
                     <p>送出之後，要等{chatSel.name}回覆，先可以再同佢繼續對話。</p>
+                    <p>提交後, 物品會被放置. {chatSel.name}會接受, 或拒絕, 或提出一次反交易. 若果交易失敗, 物品會退回給你.</p>
                     <div className="check-row">
                       <button type="button" className="primary" disabled={!chatText.trim()}
                         onClick={() => submitChat()}>確認</button>
