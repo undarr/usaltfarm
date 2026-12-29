@@ -126,17 +126,24 @@ function awaitingReplyFrom(chats, feed, playerName, contactName) {
     const msgs = chats.filter((c) => !c.groupName
       && ((c.allMembers || []).includes(contactName) || c.speaker === contactName))
     if (!msgs.length) return false
-    return msgs[msgs.length - 1].speaker === playerName
+    const sorted = [...msgs].sort((a, b) => feedTimeValue(a.time) - feedTimeValue(b.time)
+      || String(a.createdAt || '').localeCompare(String(b.createdAt || '')))
+    return sorted[sorted.length - 1].speaker === playerName
   }
   const msgs = (feed || []).filter((f) => ['對話', '交易'].includes(f.type)
     && (f.contact === contactName || f.author === contactName))
   if (!msgs.length) return false
   return msgs[0].author === playerName
 }
+function hasPendingCounter(player, contact) {
+  return (player?.pendingCounters || []).some((c) => c && c.contact === contact
+    && Number(c.expiresAt) > Date.now())
+}
 function tradeLockedMoney(player, chats, feed) {
   return (player?.tradeLockedMoney || [])
     .filter((t) => t && t.amount > 0 && t.contact
-      && awaitingReplyFrom(chats, feed, player.name, t.contact))
+      && (awaitingReplyFrom(chats, feed, player.name, t.contact)
+        || hasPendingCounter(player, t.contact)))
     .reduce((sum, t) => sum + t.amount, 0)
 }
 function freeMoney(player, chats, feed) {
@@ -145,7 +152,8 @@ function freeMoney(player, chats, feed) {
 function tradeLockedIds(player, chats, feed) {
   return (player?.tradeLockedItems || [])
     .filter((t) => t && t.id && t.contact
-      && awaitingReplyFrom(chats, feed, player.name, t.contact))
+      && (awaitingReplyFrom(chats, feed, player.name, t.contact)
+        || hasPendingCounter(player, t.contact)))
     .map((t) => t.id)
 }
 const HK_BOUNDS = [[22.13, 113.82], [22.58, 114.46]]
@@ -198,6 +206,8 @@ function migratePlayer(player, oldNotes) {
       ? player.tradeLockedItems : [],
     tradeLockedMoney: Array.isArray(player.tradeLockedMoney)
       ? player.tradeLockedMoney : [],
+    pendingCounters: Array.isArray(player.pendingCounters)
+      ? player.pendingCounters : [],
   }
 }
 function inGameDate(now = new Date()) {
@@ -320,6 +330,7 @@ function splitPlayer(player) {
       talkTradeDate: p.talkTradeDate, talkTradeCount: p.talkTradeCount,
       tradeLockedItems: p.tradeLockedItems || [],
       tradeLockedMoney: p.tradeLockedMoney || [],
+      pendingCounters: p.pendingCounters || [],
       lastWorkDate: p.lastWorkDate, quitCooldownUntil: p.quitCooldownUntil,
       goalUpdatedAt: p.goalUpdatedAt, lifeEventsUpdatedAt: p.lifeEventsUpdatedAt,
       offLimitsUpdatedAt: p.offLimitsUpdatedAt, nameUpdatedAt: p.nameUpdatedAt,
@@ -1064,7 +1075,8 @@ export default function App() {
           player = { ...player, money: data.playerState.money,
             inventory: (data.playerState.inventory || []).map((it, i) => normalizeItem(it, i)),
             tradeLockedItems: data.playerState.tradeLockedItems || [],
-            tradeLockedMoney: data.playerState.tradeLockedMoney || [] }
+            tradeLockedMoney: data.playerState.tradeLockedMoney || [],
+            pendingCounters: data.playerState.pendingCounters || [] }
         }
         if (snapshotOf(player, merged, mergedChats)
           !== snapshotOf(st.player, st.feed, st.chats)) {
@@ -1623,6 +1635,12 @@ export default function App() {
     let text = baseText
     if (tradeNames.length) text += `\n交易物品：${tradeNames.join('、')}`
     if (offerMoney > 0) text += `\n交易金額：$${offerMoney}`
+    const diceRoll = 1 + Math.floor(Math.random() * 20)
+    const diceBonus = modifier(player.stats?.CHA ?? 10)
+      + (player.proficient?.includes('遊說 Persuasion') ? 2 : 0)
+    const dice = { roll: diceRoll, skill: '遊說 Persuasion', bonus: diceBonus,
+      total: diceRoll + diceBonus }
+    text += `\n（遊說 Persuasion 🎲 d20 = ${diceRoll} (${fmtMod(diceBonus)}) = ${dice.total}）`
     const todayStr = formatDate(today)
     const count = player.talkTradeDate === todayStr ? (player.talkTradeCount || 0) : 0
     if (count >= 3) { setActionError('今日對話已經用晒 3 次，聽日再嚟。'); return }
@@ -1637,7 +1655,7 @@ export default function App() {
     const entry = {
       id: `a-${now.getTime()}`, author: player.name, type, category: 'green', sub: type,
       place: isGroup ? chatSel.name : '', contact: isGroup ? '' : chatSel.name,
-      groupName: isGroup ? chatSel.name : '', text, dice: null, at,
+      groupName: isGroup ? chatSel.name : '', text, dice, at,
       trade: (offeredIds.length || offerMoney > 0) ? {
         items: (player.inventory || []).filter((i) => offeredIds.includes(i.id))
           .map((i) => ({ id: i.id, name: i.name })),
@@ -1693,6 +1711,28 @@ export default function App() {
       },
     }))
     setShowCancelTrade(false)
+  }
+  async function resolveCounter(counter, decision) {
+    if (!state.session) return
+    try {
+      const data = await api({ action: 'resolve_counter',
+        name: state.session.name, pin: state.session.pin,
+        counterId: counter.id, decision })
+      if (!data.ok) { setActionError(data.error || '反交易處理失敗'); return }
+      setActionError('')
+      const merged = mergeFeed(stateRef.current.feed, data.feed)
+      const mergedChats = mergeChats(stateRef.current.chats, data.chats)
+      const nextPlayer = { ...stateRef.current.player,
+        money: data.playerState.money,
+        inventory: (data.playerState.inventory || []).map((it, i) => normalizeItem(it, i)),
+        tradeLockedItems: data.playerState.tradeLockedItems || [],
+        tradeLockedMoney: data.playerState.tradeLockedMoney || [],
+        pendingCounters: data.playerState.pendingCounters || [] }
+      lastSyncedRef.current = snapshotOf(nextPlayer, merged, mergedChats)
+      setState((st) => ({ ...st, player: nextPlayer, feed: merged,
+        chats: mergedChats,
+        session: { ...st.session, version: data.stateVersion } }))
+    } catch { setActionError('連唔到後端，反交易未處理。') }
   }
   function updateField(field) {
     if (field === 'name' && !editText.trim()) return
@@ -2120,13 +2160,16 @@ export default function App() {
     setWorkState({ ...workState, result: { pay, text } })
   }
 
-  const chatLog = (state.chats && state.chats.length)
+  const chatLog = ((state.chats && state.chats.length)
     ? state.chats.map((c) => ({
       id: c.messageId, author: c.speaker, type: '對話', text: c.message,
-      at: c.time, groupName: c.groupName,
+      at: c.time, createdAt: c.createdAt, groupName: c.groupName,
       contact: c.groupName ? '' : (c.allMembers || []).find((m) => m !== player.name) || '',
     }))
-    : state.feed.filter((f) => f.type === '對話' || f.type === '交易')
+    : state.feed.filter((f) => f.type === '對話' || f.type === '交易'))
+    .sort((a, b) => feedTimeValue(a.at) - feedTimeValue(b.at)
+      || String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
+      || String(a.id).localeCompare(String(b.id)))
   const pendingReplies = state.feed
     .filter((f) => isPendingReply(f, player.name, player.confirmedEntryIds))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
@@ -2969,7 +3012,7 @@ export default function App() {
                 <span className="fineprint">私人訊息</span>
               </div>
               <div className="chat-log">
-                {[...chatLog].reverse()
+                {chatLog
                   .filter((f) => f.contact === chatSel.name || f.author === chatSel.name)
                   .map((f) => (
                     <div key={f.id} className={f.author === player.name ? 'bubble mine' : 'bubble'}>
@@ -3008,6 +3051,36 @@ export default function App() {
                   </div>
                 </div>
               )}
+              {(player.pendingCounters || [])
+                .filter((c) => c && c.contact === chatSel.name)
+                .map((c) => {
+                  const expired = Number(c.expiresAt) <= Date.now()
+                  const missing = (c.receiveItems || []).filter((i) =>
+                    !(player.inventory || []).some((item) => item.id === i.id))
+                  const notEnoughMoney = (player.money || 0) < (Number(c.receiveMoney) || 0)
+                  const canAccept = !expired && !missing.length && !notEnoughMoney
+                  return (
+                    <div key={c.id} className="card">
+                      <p><strong>反交易</strong>：你俾 {(c.receiveItems || []).map((i) => i.name).join('、') || '無物品'}
+                        {c.receiveMoney ? ` + $${c.receiveMoney}` : ''}；
+                        {c.contact} 俾 {(c.giveItems || []).map((i) => typeof i === 'string' ? i : i.name).join('、') || '無物品'}
+                        {c.giveMoney ? ` + $${c.giveMoney}` : ''}</p>
+                      <p className="fineprint">{expired
+                        ? '已過期，將自動拒絕，物品送返屋企。'
+                        : `一日內要決定（到期：${new Date(Number(c.expiresAt)).toLocaleString('zh-HK')}），過期自動拒絕。收到嘅物品會送返屋企（綠圈）。`}</p>
+                      {missing.length > 0 && (
+                        <p className="error">你已經冇晒：{missing.map((i) => i.name).join('、')}，唔可以接受。</p>)}
+                      {notEnoughMoney && (
+                        <p className="error">你嘅錢唔夠 $${c.receiveMoney}，唔可以接受。</p>)}
+                      <div className="check-row">
+                        <button type="button" className="primary" disabled={!canAccept}
+                          onClick={() => resolveCounter(c, 'accept')}>接受反交易</button>
+                        <button type="button" className="ghost"
+                          onClick={() => resolveCounter(c, 'deny')}>拒絕反交易</button>
+                      </div>
+                    </div>
+                  )
+                })}
               <div className="chat-composer">
                 <textarea value={chatText} rows={2} placeholder="輸入訊息…"
                   disabled={!(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
