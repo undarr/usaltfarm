@@ -932,6 +932,7 @@ export default function App() {
   const [tradeItemIds, setTradeItemIds] = useState([])
   const [tradeOpen, setTradeOpen] = useState(false)
   const [tradeMoney, setTradeMoney] = useState(0)
+  const [showCancelTrade, setShowCancelTrade] = useState(false)
   const [workState, setWorkState] = useState(null)
   const [routeInfo, setRouteInfo] = useState(null)
   const [commuted, setCommuted] = useState(false)
@@ -1653,6 +1654,19 @@ export default function App() {
     setTradeMoney(0)
     setConfirmChat(null)
     setActionError('')
+  }
+  function cancelTrade() {
+    if (!chatSel) return
+    setState((st) => ({
+      ...st,
+      player: { ...st.player,
+        tradeLockedItems: (st.player.tradeLockedItems || [])
+          .filter((t) => !(t && t.contact === chatSel.name)),
+        tradeLockedMoney: (st.player.tradeLockedMoney || [])
+          .filter((t) => !(t && t.contact === chatSel.name)),
+      },
+    }))
+    setShowCancelTrade(false)
   }
   function updateField(field) {
     if (field === 'name' && !editText.trim()) return
@@ -2930,12 +2944,33 @@ export default function App() {
               {awaitingReplyFrom(state.chats, state.feed, player.name, chatSel.name) && (
                 <p className="fineprint">等緊{chatSel.name}回覆，佢回覆之後先可以再同佢對話。</p>
               )}
+              {awaitingReplyFrom(state.chats, state.feed, player.name, chatSel.name)
+                && ((player.tradeLockedItems || []).some((t) => t && t.contact === chatSel.name)
+                  || (player.tradeLockedMoney || []).some((t) => t && t.contact === chatSel.name && t.amount > 0)) && (
+                <button type="button" className="ghost"
+                  onClick={() => setShowCancelTrade(true)}>取消交易</button>
+              )}
+              {showCancelTrade && (
+                <div className="modal-backdrop" onClick={() => setShowCancelTrade(false)}>
+                  <div className="modal" onClick={(e) => e.stopPropagation()}>
+                    <h3>取消交易？</h3>
+                    <p style={{ color: 'var(--accent)' }}>警告：取消之後，交易鎖定嘅物品同金額會即刻退回俾你，{chatSel.name}唔可以再接受呢次交易。對話訊息唔會撤回，仍然要等{chatSel.name}回覆先可以再對話。</p>
+                    <div className="check-row">
+                      <button type="button" className="primary"
+                        onClick={() => cancelTrade()}>確認取消交易</button>
+                      <button type="button" className="ghost"
+                        onClick={() => setShowCancelTrade(false)}>返去</button>
+                    </div>
+                  </div>
+                </div>
+              )}
               <div className="chat-composer">
                 <textarea value={chatText} rows={2} placeholder="輸入訊息…"
                   disabled={!(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
                   onChange={(e) => setChatText(e.target.value)} />
                 <button type="button" className="primary"
                   disabled={!(contacts.find((c) => c.name === chatSel.name)?.active ?? true)
+                    || !chatText.trim()
                     || awaitingReplyFrom(state.chats, state.feed, player.name, chatSel.name)}
                   onClick={() => { setTradeItemIds([]); setTradeOpen(false); setTradeMoney(0); setConfirmChat('對話') }}>對話</button>
               </div>
