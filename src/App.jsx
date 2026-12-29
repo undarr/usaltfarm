@@ -119,6 +119,19 @@ function isPendingReply(f, playerName, confirmedIds) {
   if (f.needsReply || f.jobOffer || f.type === '工作邀請') return true
   return ['對話', '交易'].includes(f.type) && f.author && f.author !== playerName
 }
+function awaitingReplyFrom(chats, feed, playerName, contactName) {
+  if (!contactName) return false
+  if (chats && chats.length) {
+    const msgs = chats.filter((c) => !c.groupName
+      && ((c.allMembers || []).includes(contactName) || c.speaker === contactName))
+    if (!msgs.length) return false
+    return msgs[msgs.length - 1].speaker === playerName
+  }
+  const msgs = (feed || []).filter((f) => ['對話', '交易'].includes(f.type)
+    && (f.contact === contactName || f.author === contactName))
+  if (!msgs.length) return false
+  return msgs[0].author === playerName
+}
 const HK_BOUNDS = [[22.13, 113.82], [22.58, 114.46]]
 const SEED_GAME_NOTES = [
   { id: 'dm-world-intro', from: 'DM', title: '寒港',
@@ -203,7 +216,7 @@ function spiritOf(player) {
 }
 const ACTION_COSTS = {
   '搵工': [25, 'INT'], '工作': [25, 'STR'], '社交': [25, 'CHA'],
-  '探索': [25, 'WIS'], '交易': [2, 'INT'], '對話': [2, 'CHA'],
+  '探索': [25, 'WIS'], '對話': [5, 'CHA'],
 }
 function actionCost(player, type) {
   const [base, ability] = ACTION_COSTS[type]
@@ -1393,12 +1406,17 @@ export default function App() {
     if (!actionText.trim()
       && !['搵工', '工作', '搬屋'].includes(actionType)) return
     if (['社交', '探索', '搬屋'].includes(actionType) && !place) return
-    if ((actionType === '交易' || actionType === '對話') && !contact) return
+    if (actionType === '對話' && !contact) return
+    if (actionType === '對話'
+      && awaitingReplyFrom(state.chats, state.feed, player.name, contact)) {
+      setActionError(`等緊${contact}回覆，佢回覆之後先可以再同佢對話。`)
+      return
+    }
     const todayStr = formatDate(today)
     const talkTradeCount = player.talkTradeDate === todayStr
       ? (player.talkTradeCount || 0) : 0
-    if (['交易', '對話'].includes(actionType) && talkTradeCount >= 5) {
-      setActionError('今日交易同對話已經用晒 5 次，聽日再嚟。')
+    if (actionType === '對話' && talkTradeCount >= 3) {
+      setActionError('今日對話已經用晒 3 次，聽日再嚟。')
       return
     }
     let cost = ACTION_COSTS[actionType] ? actionCost(player, actionType) : 0
@@ -1498,9 +1516,9 @@ export default function App() {
       ? { currentPos: placePos }
       : actionType === '搬屋' && placePos
         ? { home: place, homePos: placePos, currentPos: placePos } : {}
-    const talkUpdate = ['交易', '對話'].includes(actionType)
+    const talkUpdate = actionType === '對話'
       ? { talkTradeDate: todayStr, talkTradeCount: talkTradeCount + 1 } : {}
-    const chatMessage = ['對話', '交易'].includes(actionType) && contact ? {
+    const chatMessage = actionType === '對話' && contact ? {
       messageId: entry.id,
       chatId: `private:${[player.name, contact].sort().join('|')}`,
       groupName: '', allMembers: [player.name, contact],
@@ -1530,7 +1548,7 @@ export default function App() {
           : s.player.homeLog,
         spirit: spiritOf(s.player) - cost, spiritMax: spiritMax(s.player), stamina: undefined },
       feed: [entry, ...s.feed.map((f) => (
-        ['對話', '交易'].includes(actionType) && isPendingReply(f, s.player.name)
+        actionType === '對話' && isPendingReply(f, s.player.name)
           && f.type === actionType && (f.author === contact || f.contact === contact)
           ? { ...f, replied: true } : f
       ))],
@@ -1538,25 +1556,28 @@ export default function App() {
     setActionText('')
     setBudget(0)
   }
-  function submitChat(type) {
+  function submitChat() {
+    const type = '對話'
     if (napping) { setActionError('休息緊，瞓醒先可以做嘢。'); return }
     const sel = contacts.find((c) => c.name === chatSel?.name)
     if (chatSel && sel && !sel.active) {
-      setActionError('呢個對話唔再活躍，唔可以對話或交易。')
+      setActionError('呢個對話唔再活躍，唔可以對話。')
+      return
+    }
+    if (chatSel && awaitingReplyFrom(state.chats, state.feed, player.name, chatSel.name)) {
+      setActionError(`等緊${chatSel.name}回覆，佢回覆之後先可以再同佢對話。`)
       return
     }
     const baseText = chatText.trim()
     if (!baseText || !chatSel) return
-    const tradeNames = type === '交易'
-      ? (player.inventory || [])
-        .filter((i) => tradeItemIds.includes(i.id)).map((i) => i.name)
-      : []
-    const text = type === '交易'
-      ? `${baseText}\n交易物品：${tradeNames.join('、') || '無'}`
+    const tradeNames = (player.inventory || [])
+      .filter((i) => tradeItemIds.includes(i.id)).map((i) => i.name)
+    const text = tradeNames.length
+      ? `${baseText}\n交易物品：${tradeNames.join('、')}`
       : baseText
     const todayStr = formatDate(today)
     const count = player.talkTradeDate === todayStr ? (player.talkTradeCount || 0) : 0
-    if (count >= 5) { setActionError('今日交易同對話已經用晒 5 次，聽日再嚟。'); return }
+    if (count >= 3) { setActionError('今日對話已經用晒 3 次，聽日再嚟。'); return }
     const cost = actionCost(player, type)
     if (spiritOf(player) < cost) {
       setActionError(`精神唔夠（需要 ${cost}，你得返 ${spiritOf(player)}）。瞓一覺聽日會恢復。`)
@@ -2180,7 +2201,7 @@ export default function App() {
   }
 
   function replyTo(f) {
-    setActionType(f.type === '交易' ? '交易' : '對話')
+    setActionType('對話')
     setContact(f.contact || f.author || '')
     document.querySelector('.action-card')?.scrollIntoView({ behavior: 'smooth' })
   }
@@ -2236,8 +2257,8 @@ export default function App() {
           <button key={id} type="button"
             className={tab === id ? 'tab active' : 'tab'}
             onClick={() => { endTravelNow(); setTab(id)
-              if (id === 'chat' && !['交易', '對話'].includes(actionType)) setActionType('對話')
-              if (id === 'feed' && ['交易', '對話'].includes(actionType)) setActionType(player?.job ? '工作' : '搵工')
+              if (id === 'chat' && actionType !== '對話') setActionType('對話')
+              if (id === 'feed' && actionType === '對話') setActionType(player?.job ? '工作' : '搵工')
             }}>{label}</button>
         ))}
       </nav>
@@ -2284,8 +2305,8 @@ export default function App() {
                   ? `${actionType}需要 ${actionCost(player, actionType)} 精神，交通另計（按路程長度）`
                   : `${actionType}需要 ${actionCost(player, actionType)} 精神`}
               {reserveCost > 0 && `，另預留返屋企交通 ${reserveCost} 點精神`}
-              {['交易', '對話'].includes(actionType)
-                && ` · 今日交易＋對話已用 ${player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/5 次`}
+              {actionType === '對話'
+                && ` · 今日對話已用 ${player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/3 次`}
             </p>
             {actionType === '搵工' && (
               <>
@@ -2824,8 +2845,8 @@ export default function App() {
               }} />
             </div>
             <p className="fineprint">
-              {`${['交易', '對話'].includes(actionType) ? actionType : '對話'}需要 ${actionCost(player, ['交易', '對話'].includes(actionType) ? actionType : '對話')} 精神`}
-              {` · 今日交易＋對話已用 ${player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/5 次`}
+              {`對話需要 ${actionCost(player, '對話')} 精神`}
+              {` · 今日對話已用 ${player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/3 次`}
             </p>
           </div>
           {!chatSel ? (
@@ -2863,24 +2884,26 @@ export default function App() {
               </div>
               {actionError && <p className="error">{actionError}</p>}
               {!(contacts.find((c) => c.name === chatSel.name)?.active ?? true) && (
-                <p className="fineprint">呢個對話唔再活躍，唔可以對話或交易。</p>
+                <p className="fineprint">呢個對話唔再活躍，唔可以對話。</p>
+              )}
+              {awaitingReplyFrom(state.chats, state.feed, player.name, chatSel.name) && (
+                <p className="fineprint">等緊{chatSel.name}回覆，佢回覆之後先可以再同佢對話。</p>
               )}
               <div className="chat-composer">
                 <textarea value={chatText} rows={2} placeholder="輸入訊息…"
                   disabled={!(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
                   onChange={(e) => setChatText(e.target.value)} />
                 <button type="button" className="primary"
-                  disabled={!(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
-                  onClick={() => setConfirmChat('對話')}>對話</button>
-                <button type="button" className="primary"
-                  disabled={!(contacts.find((c) => c.name === chatSel.name)?.active ?? true)}
-                  onClick={() => { setTradeItemIds([]); setConfirmChat('交易') }}>交易</button>
+                  disabled={!(contacts.find((c) => c.name === chatSel.name)?.active ?? true)
+                    || awaitingReplyFrom(state.chats, state.feed, player.name, chatSel.name)}
+                  onClick={() => { setTradeItemIds([]); setConfirmChat('對話') }}>對話</button>
               </div>
               {confirmChat && (
                 <div className="modal-backdrop" onClick={() => setConfirmChat(null)}>
                   <div className="modal" onClick={(e) => e.stopPropagation()}>
-                    <h3>確認{confirmChat}</h3>
-                    {confirmChat === '交易' && (<>
+                    <h3>確認對話</h3>
+                    <p>{chatText.trim() || '（未輸入訊息）'}</p>
+                    {(<>
                       <p className="field-label">揀交易物品（可以唔揀）</p>
                       {(player.inventory || []).length === 0
                         ? <p>你冇任何物品。</p>
@@ -2901,13 +2924,14 @@ export default function App() {
                           </div>
                         )}
                     </>)}
-                    <p>呢次{confirmChat}會用今日交易＋對話次數 1 次
-                      （已用 {player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/5），
-                      同埋 {actionCost(player, confirmChat)} 精神
+                    <p>每日最多對話 3 次。呢次對話會用今日對話次數 1 次
+                      （已用 {player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/3），
+                      同埋 {actionCost(player, '對話')} 精神
                       （你而家有 {spiritOf(player)}/{spiritMax(player)}）。</p>
+                    <p>送出之後，要等{chatSel.name}回覆，先可以再同佢繼續對話。</p>
                     <div className="check-row">
                       <button type="button" className="primary" disabled={!chatText.trim()}
-                        onClick={() => submitChat(confirmChat)}>確認</button>
+                        onClick={() => submitChat()}>確認</button>
                       <button type="button" className="ghost"
                         onClick={() => setConfirmChat(null)}>取消</button>
                     </div>
