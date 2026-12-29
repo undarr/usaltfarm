@@ -1099,7 +1099,7 @@ export default function App() {
           const cls = `pill item-pill ${item.place === 'home' ? 'pill-home' : 'pill-self'}`
           const label = `${item.name} · ${fmtKg(item.weight)} · $${item.sellPrice}`
           const dot = locked
-            ? <span style={{ color: 'lime' }} title="交易中">● </span> : null
+            ? <span style={{ color: 'var(--accent)' }} title="交易中">● </span> : null
           return interactive ? (
             <button key={item.id} type="button" className={cls}
               title={locked ? '交易中' : item.place === 'home' ? '喺屋企，撳嚟帶身上' : '喺身上，撳嚟放返屋企'}
@@ -2942,7 +2942,7 @@ export default function App() {
                                   onClick={() => setTradeItemIds(selected
                                     ? tradeItemIds.filter((id) => id !== item.id)
                                     : [...tradeItemIds, item.id])}>
-                                  {locked ? <span style={{ color: 'lime' }}>● </span> : selected ? '✓ ' : ''}{item.name} · {fmtKg(item.weight)} · ${item.sellPrice}
+                                  {locked ? <span style={{ color: 'var(--accent)' }}>● </span> : selected ? '✓ ' : ''}{item.name} · {fmtKg(item.weight)} · ${item.sellPrice}
                                 </button>
                               )
                             })}
@@ -2954,7 +2954,7 @@ export default function App() {
                           value={Math.min(tradeMoney, player.money || 0)}
                           onChange={(e) => setTradeMoney(Number(e.target.value))} />
                       </label>
-                      <p style={{ color: 'lime' }}>提交後, 物品會被放置. {chatSel.name}會接受, 或拒絕, 或提出一次反交易. 若果交易失敗, 物品會退回給你.</p>
+                      <p style={{ color: 'var(--accent)' }}>提交後, 物品會被放置. {chatSel.name}會接受, 或拒絕, 或提出一次反交易. 若果交易失敗, 物品會退回給你.</p>
                       <div className="check-row">
                         <button type="button" className="primary"
                           onClick={() => setTradeOpen(false)}>確認選擇</button>
@@ -2972,11 +2972,11 @@ export default function App() {
                         <p>已揀交易物品：{(player.inventory || []).filter((item) => tradeItemIds.includes(item.id)).map((item) => item.name).join('、') || '無'}
                           {tradeMoney > 0 ? `，交易金額：$${Math.min(tradeMoney, player.money || 0)}` : ''}</p>
                       )}
-                      <p style={{ color: 'lime' }}>每日最多對話 3 次。呢次對話會用今日對話次數 1 次
+                      <p style={{ color: 'var(--accent)' }}>每日最多對話 3 次。呢次對話會用今日對話次數 1 次
                         （已用 {player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/3），
                         同埋 {actionCost(player, '對話')} 精神
                         （你而家有 {spiritOf(player)}/{spiritMax(player)}）。</p>
-                      <p style={{ color: 'lime' }}>送出之後，要等{chatSel.name}回覆，先可以再同佢繼續對話。</p>
+                      <p style={{ color: 'var(--accent)' }}>送出之後，要等{chatSel.name}回覆，先可以再同佢繼續對話。</p>
                       <div className="check-row">
                         <button type="button" className="primary" disabled={!chatText.trim()}
                           onClick={() => submitChat()}>確認</button>
