@@ -138,6 +138,9 @@ function tradeLockedMoney(player, chats, feed) {
       && awaitingReplyFrom(chats, feed, player.name, t.contact))
     .reduce((sum, t) => sum + t.amount, 0)
 }
+function freeMoney(player, chats, feed) {
+  return Math.max(0, (player?.money || 0) - tradeLockedMoney(player, chats, feed))
+}
 function tradeLockedIds(player, chats, feed) {
   return (player?.tradeLockedItems || [])
     .filter((t) => t && t.id && t.contact
@@ -1526,7 +1529,7 @@ export default function App() {
       }
     }
     if (['社交', '探索'].includes(actionType)) {
-      text += `（路程 ${routeKm(route.totalDist)}，交通精神 -${travel}，合共 -${cost}，預算金額 $${Math.min(budget, player.money || 0)}）`
+      text += `（路程 ${routeKm(route.totalDist)}，交通精神 -${travel}，合共 -${cost}，預算金額 $${Math.min(budget, freeMoney(player, state.chats, state.feed))}）`
     }
     if (actionType === '搬屋') {
       text = text || `我搬咗去${place}住。`
@@ -1549,7 +1552,7 @@ export default function App() {
       id: `a-${now.getTime()}`, author: player.name, type: actionType, category: 'green', sub: actionType,
       place, contact, text,
       dice: { roll, skill: skillName || null, bonus, total: roll + bonus },
-      budget: ['社交', '探索'].includes(actionType) ? Math.min(budget, player.money || 0) : null,
+      budget: ['社交', '探索'].includes(actionType) ? Math.min(budget, freeMoney(player, state.chats, state.feed)) : null,
       pendingDm: ['社交', '探索'].includes(actionType)
         || (actionType === '搵工' && jobChoice !== 'saltfarm'),
       at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`,
@@ -2612,9 +2615,9 @@ export default function App() {
                 </label>
                 {['社交', '探索'].includes(actionType) && (
                   <label>
-                    預算金額 ${Math.min(budget, player.money || 0)} / ${player.money || 0}
-                    <input type="range" min="0" max={player.money || 0} step="1"
-                      value={Math.min(budget, player.money || 0)}
+                    預算金額 ${Math.min(budget, freeMoney(player, state.chats, state.feed))} / ${freeMoney(player, state.chats, state.feed)}
+                    <input type="range" min="0" max={freeMoney(player, state.chats, state.feed)} step="1"
+                      value={Math.min(budget, freeMoney(player, state.chats, state.feed))}
                       onChange={(e) => setBudget(Number(e.target.value))} />
                   </label>
                 )}
