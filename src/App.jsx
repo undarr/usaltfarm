@@ -132,6 +132,12 @@ function awaitingReplyFrom(chats, feed, playerName, contactName) {
   if (!msgs.length) return false
   return msgs[0].author === playerName
 }
+function tradeLockedIds(player, chats, feed) {
+  return (player?.tradeLockedItems || [])
+    .filter((t) => t && t.id && t.contact
+      && awaitingReplyFrom(chats, feed, player.name, t.contact))
+    .map((t) => t.id)
+}
 const HK_BOUNDS = [[22.13, 113.82], [22.58, 114.46]]
 const SEED_GAME_NOTES = [
   { id: 'dm-world-intro', from: 'DM', title: '寒港',
@@ -179,6 +185,8 @@ function migratePlayer(player, oldNotes) {
     nameLog: Array.isArray(player.nameLog) ? player.nameLog : [],
     inventory: (Array.isArray(player.inventory) ? player.inventory : [])
       .map((item, i) => normalizeItem(item, i)),
+    tradeLockedItems: Array.isArray(player.tradeLockedItems)
+      ? player.tradeLockedItems : [],
   }
 }
 function inGameDate(now = new Date()) {
@@ -299,6 +307,7 @@ function splitPlayer(player) {
     extra: {
       contacts: p.contacts || [], registeredAt: p.registeredAt,
       talkTradeDate: p.talkTradeDate, talkTradeCount: p.talkTradeCount,
+      tradeLockedItems: p.tradeLockedItems || [],
       lastWorkDate: p.lastWorkDate, quitCooldownUntil: p.quitCooldownUntil,
       goalUpdatedAt: p.goalUpdatedAt, lifeEventsUpdatedAt: p.lifeEventsUpdatedAt,
       offLimitsUpdatedAt: p.offLimitsUpdatedAt, nameUpdatedAt: p.nameUpdatedAt,
@@ -1086,18 +1095,21 @@ export default function App() {
     return (
       <div className="pill-row">
         {(player.inventory || []).map((item) => {
+          const locked = tradeLockedIds(player, state.chats, state.feed).includes(item.id)
           const cls = `pill item-pill ${item.place === 'home' ? 'pill-home' : 'pill-self'}`
           const label = `${item.name} · ${fmtKg(item.weight)} · $${item.sellPrice}`
+          const dot = locked
+            ? <span style={{ color: 'lime' }} title="交易中">● </span> : null
           return interactive ? (
             <button key={item.id} type="button" className={cls}
-              title={item.place === 'home' ? '喺屋企，撳嚟帶身上' : '喺身上，撳嚟放返屋企'}
+              title={locked ? '交易中' : item.place === 'home' ? '喺屋企，撳嚟帶身上' : '喺身上，撳嚟放返屋企'}
               onClick={() => toggleItemPlace(item)}>
-              {label}
+              {dot}{label}
             </button>
           ) : (
             <span key={item.id} className={cls}
-              title={item.place === 'home' ? '喺屋企' : '喺身上'}>
-              {label}
+              title={locked ? '交易中' : item.place === 'home' ? '喺屋企' : '喺身上'}>
+              {dot}{label}
             </span>
           )
         })}
@@ -1572,8 +1584,10 @@ export default function App() {
     }
     const baseText = chatText.trim()
     if (!baseText || !chatSel) return
+    const lockedIds = tradeLockedIds(player, state.chats, state.feed)
+    const offeredIds = tradeItemIds.filter((id) => !lockedIds.includes(id))
     const tradeNames = (player.inventory || [])
-      .filter((i) => tradeItemIds.includes(i.id)).map((i) => i.name)
+      .filter((i) => offeredIds.includes(i.id)).map((i) => i.name)
     const offerMoney = Math.min(tradeMoney, player.money || 0)
     let text = baseText
     if (tradeNames.length) text += `\n交易物品：${tradeNames.join('、')}`
@@ -1606,6 +1620,12 @@ export default function App() {
       ...st,
       chats: [...(st.chats || []), chatMessage],
       player: { ...st.player, talkTradeDate: todayStr, talkTradeCount: count + 1,
+        tradeLockedItems: [
+          ...(st.player.tradeLockedItems || []).filter((t) => t
+            && awaitingReplyFrom(st.chats, st.feed, st.player.name, t.contact)
+            && !offeredIds.includes(t.id)),
+          ...offeredIds.map((id) => ({ id, contact: chatSel.name })),
+        ],
         spirit: spiritOf(st.player) - cost, spiritMax: spiritMax(st.player), stamina: undefined },
       feed: [entry, ...st.feed.map((f) => (
         isPendingReply(f, st.player.name) && f.type === type
@@ -2914,13 +2934,15 @@ export default function App() {
                           <div className="pill-row">
                             {(player.inventory || []).map((item) => {
                               const selected = tradeItemIds.includes(item.id)
+                              const locked = tradeLockedIds(player, state.chats, state.feed).includes(item.id)
                               return (
-                                <button key={item.id} type="button"
+                                <button key={item.id} type="button" disabled={locked}
+                                  title={locked ? '交易中，唔可以再用嚟交易' : undefined}
                                   className={`pill item-pill ${item.place === 'home' ? 'pill-home' : 'pill-self'}${selected ? ' pill-selected' : ''}`}
                                   onClick={() => setTradeItemIds(selected
                                     ? tradeItemIds.filter((id) => id !== item.id)
                                     : [...tradeItemIds, item.id])}>
-                                  {selected ? '✓ ' : ''}{item.name} · {fmtKg(item.weight)} · ${item.sellPrice}
+                                  {locked ? <span style={{ color: 'lime' }}>● </span> : selected ? '✓ ' : ''}{item.name} · {fmtKg(item.weight)} · ${item.sellPrice}
                                 </button>
                               )
                             })}
@@ -2932,7 +2954,7 @@ export default function App() {
                           value={Math.min(tradeMoney, player.money || 0)}
                           onChange={(e) => setTradeMoney(Number(e.target.value))} />
                       </label>
-                      <p>提交後, 物品會被放置. {chatSel.name}會接受, 或拒絕, 或提出一次反交易. 若果交易失敗, 物品會退回給你.</p>
+                      <p style={{ color: 'lime' }}>提交後, 物品會被放置. {chatSel.name}會接受, 或拒絕, 或提出一次反交易. 若果交易失敗, 物品會退回給你.</p>
                       <div className="check-row">
                         <button type="button" className="primary"
                           onClick={() => setTradeOpen(false)}>確認選擇</button>
@@ -2950,12 +2972,11 @@ export default function App() {
                         <p>已揀交易物品：{(player.inventory || []).filter((item) => tradeItemIds.includes(item.id)).map((item) => item.name).join('、') || '無'}
                           {tradeMoney > 0 ? `，交易金額：$${Math.min(tradeMoney, player.money || 0)}` : ''}</p>
                       )}
-                      <p>每日最多對話 3 次。呢次對話會用今日對話次數 1 次
+                      <p style={{ color: 'lime' }}>每日最多對話 3 次。呢次對話會用今日對話次數 1 次
                         （已用 {player.talkTradeDate === formatDate(today) ? (player.talkTradeCount || 0) : 0}/3），
                         同埋 {actionCost(player, '對話')} 精神
                         （你而家有 {spiritOf(player)}/{spiritMax(player)}）。</p>
-                      <p>送出之後，要等{chatSel.name}回覆，先可以再同佢繼續對話。</p>
-                      <p>提交後, 物品會被放置. {chatSel.name}會接受, 或拒絕, 或提出一次反交易. 若果交易失敗, 物品會退回給你.</p>
+                      <p style={{ color: 'lime' }}>送出之後，要等{chatSel.name}回覆，先可以再同佢繼續對話。</p>
                       <div className="check-row">
                         <button type="button" className="primary" disabled={!chatText.trim()}
                           onClick={() => submitChat()}>確認</button>
