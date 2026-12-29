@@ -2386,7 +2386,7 @@ export default function App() {
             </>)}
             {actionType === '工作' && (
               <div className="work-game">
-                <p>目前工作：{player.jobLabel || '未有工作'}</p>
+                <p>目前工作：{player.jobLabel === '官堂鹽地' ? '睇鹵水 - 官堂鹽地' : player.jobLabel || '未有工作'}</p>
                 {showQuitModal && (
                   <div className="modal-backdrop" onClick={() => setShowQuitModal(false)}>
                     <div className="modal" onClick={(e) => e.stopPropagation()}>
