@@ -323,7 +323,7 @@ function splitPlayer(player) {
       sleepStart: p.sleepStart, sleepEnd: p.sleepEnd,
       jobLog: p.jobLog, homeLog: p.homeLog,
       lastNapDate: p.lastNapDate, napUntil: p.napUntil, napHeal: p.napHeal,
-      confirmedEntryIds: p.confirmedEntryIds,
+      confirmedEntryIds: p.confirmedEntryIds, readChatIds: p.readChatIds || [],
       dmChoices: p.dmChoices || {},
       rejectedEntryIds: p.rejectedEntryIds,
       everSaltfarm: p.everSaltfarm,
@@ -1055,12 +1055,20 @@ export default function App() {
         if (!data.ok) return
         const merged = mergeFeed(st.feed, data.feed)
         const mergedChats = mergeChats(st.chats, data.chats)
-        const player = applyNotes(
+        let player = applyNotes(
           { ...st.player, proficient: data.proficient || [] }, data.notes)
+        if (data.playerState && data.stateVersion > (st.session.version || 0)) {
+          player = { ...player, money: data.playerState.money,
+            inventory: (data.playerState.inventory || []).map((it, i) => normalizeItem(it, i)),
+            tradeLockedItems: data.playerState.tradeLockedItems || [],
+            tradeLockedMoney: data.playerState.tradeLockedMoney || [] }
+        }
         if (snapshotOf(player, merged, mergedChats)
           !== snapshotOf(st.player, st.feed, st.chats)) {
           lastSyncedRef.current = snapshotOf(player, merged, mergedChats)
-          setState((s) => ({ ...s, player, feed: merged, chats: mergedChats }))
+          setState((s) => ({ ...s, player, feed: merged, chats: mergedChats,
+            session: data.stateVersion > (s.session?.version || 0)
+              ? { ...s.session, version: data.stateVersion } : s.session }))
         }
       } catch { /* poll again later */ }
     }, 30000)
@@ -1068,6 +1076,16 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.loggedIn, state.session?.name])
   const player = state.loggedIn ? state.player : null
+  useEffect(() => {
+    if (tab !== 'chat' || !player) return
+    const unread = (state.chats || []).filter((c) => c.speaker !== player.name
+      && !(player.readChatIds || []).includes(c.messageId))
+    if (!unread.length) return
+    setState((s) => ({ ...s, player: { ...s.player,
+      readChatIds: [...(s.player.readChatIds || []),
+        ...unread.map((c) => c.messageId)].slice(-500) } }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab, state.chats])
   const atHome = !!(player?.currentPos && player?.homePos
     && Math.abs(player.currentPos.lat - player.homePos.lat) < 0.0005
     && Math.abs(player.currentPos.lng - player.homePos.lng) < 0.0005)
@@ -1617,6 +1635,11 @@ export default function App() {
       id: `a-${now.getTime()}`, author: player.name, type, category: 'green', sub: type,
       place: isGroup ? chatSel.name : '', contact: isGroup ? '' : chatSel.name,
       groupName: isGroup ? chatSel.name : '', text, dice: null, at,
+      trade: (offeredIds.length || offerMoney > 0) ? {
+        items: (player.inventory || []).filter((i) => offeredIds.includes(i.id))
+          .map((i) => ({ id: i.id, name: i.name })),
+        money: offerMoney, contact: chatSel.name, status: 'pending',
+      } : null,
     }
     const chatMessage = {
       messageId: entry.id,
@@ -2120,6 +2143,9 @@ export default function App() {
   const pendingDmActions = state.feed
     .filter((f) => f.author === player.name && !f.dmReply && isPendingDm(f))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
+  const actionBadge = pendingReplies.length + dmActionCards.length
+  const unreadChats = (state.chats || []).filter((c) => c.speaker !== player.name
+    && !(player.readChatIds || []).includes(c.messageId)).length
   function chooseDm(f, choice) {
     const reply = f.dmReply
     let result = { choice }
@@ -2312,7 +2338,9 @@ export default function App() {
             onClick={() => { endTravelNow(); setTab(id)
               if (id === 'chat' && actionType !== '對話') setActionType('對話')
               if (id === 'feed' && actionType === '對話') setActionType(player?.job ? '工作' : '搵工')
-            }}>{label}</button>
+            }}>{label}{(id === 'feed' && actionBadge > 0) || (id === 'chat' && unreadChats > 0)
+              ? <span className="tab-badge">{id === 'feed' ? actionBadge : unreadChats}</span>
+              : null}</button>
         ))}
       </nav>
       {syncMsg && <p className="error">{syncMsg}</p>}
