@@ -98,6 +98,7 @@ const FEED_CATEGORIES = [
 const GREEN_SUBS = ['搵工', '工作', '社交', '探索', '搬屋', '交易', '對話']
 function feedCategory(f) {
   if (f.category) return f.category
+  if (f.type === '對話' || f.type === '交易') return 'green'
   if (f.needsReply || f.jobOffer || f.type === '工作邀請') return 'red'
   if (f.type === '公告' || String(f.author || '').startsWith('DM')) return 'red'
   if (f.type === '#819') return 'orange'
@@ -114,10 +115,10 @@ function isConfirmable(f) {
   return typeof f.text === 'string' && f.text.includes('\n----\n')
 }
 function isPendingReply(f, playerName, confirmedIds) {
+  if (['對話', '交易'].includes(f.type)) return false
   if (isConfirmable(f)) return !(confirmedIds || []).includes(f.id)
   if (f.replied) return false
-  if (f.needsReply || f.jobOffer || f.type === '工作邀請') return true
-  return ['對話', '交易'].includes(f.type) && f.author && f.author !== playerName
+  return !!(f.needsReply || f.jobOffer || f.type === '工作邀請')
 }
 function awaitingReplyFrom(chats, feed, playerName, contactName) {
   if (!contactName) return false
@@ -156,20 +157,19 @@ const SEED_GAME_NOTES = [
 const ITEM_PLACES = { self: '身上', home: '屋企' }
 function normalizeItem(item, i) {
   if (typeof item === 'string') {
-    return { id: `item-${i}-${item}`, name: item, sellPrice: 0, weight: 1, place: 'self' }
+    return { id: `item-${i}-${item}`, name: item, weight: 1, place: 'self' }
   }
   return {
     id: item.id || `item-${i}-${item.name || ''}`,
     name: item.name || '物品',
-    sellPrice: Number(item.sellPrice) || 0,
     weight: Number(item.weight) || 0,
     place: item.place === 'home' || item.place === 'office' ? 'home' : 'self',
   }
 }
 const STARTER_INVENTORY = [
-  { id: 'starter-coat', name: '舊棉襖', sellPrice: 20, weight: 1.5, place: 'self' },
-  { id: 'starter-shovel', name: '鐵鏟', sellPrice: 50, weight: 2, place: 'self' },
-  { id: 'starter-bun', name: '半個饅頭', sellPrice: 2, weight: 0.2, place: 'self' },
+  { id: 'starter-coat', name: '舊棉襖', weight: 1.5, place: 'self' },
+  { id: 'starter-shovel', name: '鐵鏟', weight: 2, place: 'self' },
+  { id: 'starter-bun', name: '半個饅頭', weight: 0.2, place: 'self' },
 ]
 function carryLimit(player) {
   const str = player?.stats?.STR ?? 10
@@ -1128,7 +1128,7 @@ export default function App() {
         {(player.inventory || []).map((item) => {
           const locked = tradeLockedIds(player, state.chats, state.feed).includes(item.id)
           const cls = `pill item-pill ${item.place === 'home' ? 'pill-home' : 'pill-self'}`
-          const label = `${item.name} · ${fmtKg(item.weight)} · $${item.sellPrice}`
+          const label = `${item.name} · ${fmtKg(item.weight)}`
           const dot = locked
             ? <span style={{ color: 'var(--accent)' }} title="交易中">● </span> : null
           return interactive ? (
@@ -2184,6 +2184,10 @@ export default function App() {
         const choice = (player.dmChoices || {})[f.id]
         return (<>
           <div className="entry-divider" />
+          {f.dmReply.jobOffer && (<>
+            <p>📍 {f.dmReply.jobOffer.place} · 經理：{f.dmReply.jobOffer.manager}</p>
+            <p>{f.dmReply.jobOffer.description}</p>
+          </>)}
           <p>{f.dmReply.main}</p>
           {!choice && f.author === player.name && (
             <div className="dm-choice-row">
@@ -2216,6 +2220,15 @@ export default function App() {
               <div className="confirm-row">
                 <button type="button" className="primary"
                   onClick={() => setState((st) => ({ ...st, player: { ...st.player,
+                    ...(f.dmReply.jobOffer && choice.success ? {
+                      job: 'other', jobLabel: f.dmReply.jobOffer.place,
+                      workPos: f.dmReply.jobOffer.workPos || st.player.workPos,
+                      jobLog: f.dmReply.jobOffer.place !== st.player.jobLabel
+                        ? [...(st.player.jobLog || []),
+                          { text: st.player.jobLabel || '（未有工作）',
+                            at: `${formatDate(today)} ${new Date().toTimeString().slice(0, 5)}` }]
+                        : st.player.jobLog,
+                    } : {}),
                     dmChoices: { ...(st.player.dmChoices || {}),
                       [f.id]: { ...choice, confirmed: true } } } }))}>確認</button>
               </div>
@@ -3024,7 +3037,7 @@ export default function App() {
                                   onClick={() => setTradeItemIds(selected
                                     ? tradeItemIds.filter((id) => id !== item.id)
                                     : [...tradeItemIds, item.id])}>
-                                  {locked ? <span style={{ color: 'var(--accent)' }}>● </span> : selected ? '✓ ' : ''}{item.name} · {fmtKg(item.weight)} · ${item.sellPrice}
+                                  {locked ? <span style={{ color: 'var(--accent)' }}>● </span> : selected ? '✓ ' : ''}{item.name} · {fmtKg(item.weight)}
                                 </button>
                               )
                             })}
