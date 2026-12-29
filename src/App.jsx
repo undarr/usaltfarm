@@ -132,6 +132,12 @@ function awaitingReplyFrom(chats, feed, playerName, contactName) {
   if (!msgs.length) return false
   return msgs[0].author === playerName
 }
+function tradeLockedMoney(player, chats, feed) {
+  return (player?.tradeLockedMoney || [])
+    .filter((t) => t && t.amount > 0 && t.contact
+      && awaitingReplyFrom(chats, feed, player.name, t.contact))
+    .reduce((sum, t) => sum + t.amount, 0)
+}
 function tradeLockedIds(player, chats, feed) {
   return (player?.tradeLockedItems || [])
     .filter((t) => t && t.id && t.contact
@@ -187,6 +193,8 @@ function migratePlayer(player, oldNotes) {
       .map((item, i) => normalizeItem(item, i)),
     tradeLockedItems: Array.isArray(player.tradeLockedItems)
       ? player.tradeLockedItems : [],
+    tradeLockedMoney: Array.isArray(player.tradeLockedMoney)
+      ? player.tradeLockedMoney : [],
   }
 }
 function inGameDate(now = new Date()) {
@@ -308,6 +316,7 @@ function splitPlayer(player) {
       contacts: p.contacts || [], registeredAt: p.registeredAt,
       talkTradeDate: p.talkTradeDate, talkTradeCount: p.talkTradeCount,
       tradeLockedItems: p.tradeLockedItems || [],
+      tradeLockedMoney: p.tradeLockedMoney || [],
       lastWorkDate: p.lastWorkDate, quitCooldownUntil: p.quitCooldownUntil,
       goalUpdatedAt: p.goalUpdatedAt, lifeEventsUpdatedAt: p.lifeEventsUpdatedAt,
       offLimitsUpdatedAt: p.offLimitsUpdatedAt, nameUpdatedAt: p.nameUpdatedAt,
@@ -1588,7 +1597,7 @@ export default function App() {
     const offeredIds = tradeItemIds.filter((id) => !lockedIds.includes(id))
     const tradeNames = (player.inventory || [])
       .filter((i) => offeredIds.includes(i.id)).map((i) => i.name)
-    const offerMoney = Math.min(tradeMoney, player.money || 0)
+    const offerMoney = Math.min(tradeMoney, Math.max(0, (player.money || 0) - tradeLockedMoney(player, state.chats, state.feed)))
     let text = baseText
     if (tradeNames.length) text += `\n交易物品：${tradeNames.join('、')}`
     if (offerMoney > 0) text += `\n交易金額：$${offerMoney}`
@@ -1625,6 +1634,11 @@ export default function App() {
             && awaitingReplyFrom(st.chats, st.feed, st.player.name, t.contact)
             && !offeredIds.includes(t.id)),
           ...offeredIds.map((id) => ({ id, contact: chatSel.name })),
+        ],
+        tradeLockedMoney: [
+          ...(st.player.tradeLockedMoney || []).filter((t) => t
+            && awaitingReplyFrom(st.chats, st.feed, st.player.name, t.contact)),
+          ...(offerMoney > 0 ? [{ amount: offerMoney, contact: chatSel.name }] : []),
         ],
         spirit: spiritOf(st.player) - cost, spiritMax: spiritMax(st.player), stamina: undefined },
       feed: [entry, ...st.feed.map((f) => (
@@ -2693,7 +2707,9 @@ export default function App() {
           </div>
           <h3>物品</h3>
           <p>
-            <span className="pill">💰 ${player.money}</span>{' '}
+            <span className="pill">💰 ${player.money}{tradeLockedMoney(player, state.chats, state.feed) > 0
+              ? <> (${Math.max(0, (player.money || 0) - tradeLockedMoney(player, state.chats, state.feed))} + <span style={{ color: 'var(--accent)' }}>●</span> ${tradeLockedMoney(player, state.chats, state.feed)})</>
+              : null}</span>{' '}
             身上負重 {fmtKg(selfWeight(player))} / 上限 {fmtKg(carryLimit(player))}
             （上限 = 10 + (力量 {player.stats.STR} − 10) kg）
           </p>
