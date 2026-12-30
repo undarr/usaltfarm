@@ -2183,10 +2183,27 @@ export default function App() {
     if (['社交', '探索'].includes(f.type)) return true
     return f.type === '搵工' && !(f.text || '').includes('官堂鹽地')
   }
-  const dmActionCards = state.feed
+  function mergeJobCards(cards) {
+    const merged = []
+    const byKey = {}
+    cards.forEach((f) => {
+      const jobs = f.dmReply && (f.dmReply.jobs
+        || (f.dmReply.jobOffer ? [f.dmReply] : null))
+      if (!jobs) { merged.push(f); return }
+      const key = [f.author, f.at, f.text].join('|')
+      if (!byKey[key]) {
+        byKey[key] = { ...f, dmReply: { jobs: [...jobs] } }
+        merged.push(byKey[key])
+      } else {
+        byKey[key].dmReply.jobs.push(...jobs)
+      }
+    })
+    return merged
+  }
+  const dmActionCards = mergeJobCards(state.feed
     .filter((f) => f.author === player.name && f.dmReply
       && !(player.dmChoices || {})[f.id]?.confirmed)
-    .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
+    .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at)))
   const pendingDmActions = state.feed
     .filter((f) => f.author === player.name && !f.dmReply && isPendingDm(f))
     .sort((a, b) => feedTimeValue(b.at) - feedTimeValue(a.at))
@@ -2791,7 +2808,7 @@ export default function App() {
               onClick={() => setShowFilterModal(true)}>篩選</button>
           </div>
           <div className="feed">
-            {[...state.feed]
+            {mergeJobCards([...state.feed])
               .filter((f) => {
                 const cat = feedCategory(f)
                 if (!feedFilter[cat]) return false
