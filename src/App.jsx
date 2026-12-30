@@ -951,6 +951,7 @@ export default function App() {
   const [routeInfo, setRouteInfo] = useState(null)
   const [commuted, setCommuted] = useState(false)
   const [showQuitModal, setShowQuitModal] = useState(false)
+  const [pendingJobConfirm, setPendingJobConfirm] = useState(null)
   const [invMsg, setInvMsg] = useState('')
   const [showFilterModal, setShowFilterModal] = useState(false)
   const [feedFilter, setFeedFilter] = useState({
@@ -2192,9 +2193,9 @@ export default function App() {
   const actionBadge = pendingReplies.length + dmActionCards.length
   const unreadChats = (state.chats || []).filter((c) => c.speaker !== player.name
     && !(player.readChatIds || []).includes(c.messageId)).length
-  function chooseDm(f, choice) {
-    const reply = f.dmReply
-    let result = { choice }
+  function chooseDm(f, choice, job, jobIndex) {
+    const reply = job || f.dmReply
+    let result = { choice, jobIndex }
     if (choice === 'action') {
       const skill = SKILLS.find(([n]) => n === reply.skill)
       const bonus = skill
@@ -2202,7 +2203,7 @@ export default function App() {
           + (player.proficient?.includes(reply.skill) ? 2 : 0)
         : 0
       const roll = 1 + Math.floor(Math.random() * 20)
-      result = { choice, roll, bonus, total: roll + bonus,
+      result = { choice, jobIndex, roll, bonus, total: roll + bonus,
         success: roll + bonus >= reply.threshold }
     }
     setState((s) => ({
@@ -2225,12 +2226,76 @@ export default function App() {
       )}
       {f.dmReply && (() => {
         const choice = (player.dmChoices || {})[f.id]
+        const jobs = f.dmReply.jobs
+          || (f.dmReply.jobOffer ? [f.dmReply] : null)
+        if (jobs) {
+          const chosenJob = choice && choice.jobIndex != null
+            ? jobs[choice.jobIndex] : null
+          return (<>
+            {jobs.map((job, jobIndex) => (<div key={jobIndex}>
+              <div className="entry-divider" />
+              <p>📍 {job.jobOffer.place} · 經理：{job.jobOffer.manager}</p>
+              <p>{job.jobOffer.description}</p>
+              {!choice && f.author === player.name && (
+                <div className="dm-choice-row">
+                  <button type="button" className="primary"
+                    onClick={() => setPendingJobConfirm({ entryId: f.id, jobIndex })}>
+                    {job.action}（{job.skill} {job.threshold}）
+                  </button>
+                </div>
+              )}
+            </div>))}
+            {pendingJobConfirm && pendingJobConfirm.entryId === f.id
+              && jobs[pendingJobConfirm.jobIndex] && (
+              <div className="modal-backdrop"
+                onClick={() => setPendingJobConfirm(null)}>
+                <div className="modal" onClick={(e) => e.stopPropagation()}>
+                  <p>Confirm 見 {jobs[pendingJobConfirm.jobIndex].jobOffer.place}?
+                    {' '}You can only 見 Job once per 搵工.</p>
+                  <div className="modal-actions">
+                    <button type="button" className="ghost"
+                      onClick={() => setPendingJobConfirm(null)}>取消</button>
+                    <button type="button" className="primary"
+                      onClick={() => {
+                        const jobIndex = pendingJobConfirm.jobIndex
+                        setPendingJobConfirm(null)
+                        chooseDm(f, 'action', jobs[jobIndex], jobIndex)
+                      }}>Confirm</button>
+                  </div>
+                </div>
+              </div>
+            )}
+            {choice && chosenJob && (<>
+              <div className="entry-divider" />
+              <p>You 見 {chosenJob.jobOffer.place}?</p>
+              <p className="fineprint">
+                （見工）🎲 d20 = {choice.roll}（{chosenJob.skill} {fmtMod(choice.bonus)}）
+                {' '}= <strong>{choice.total}</strong>
+                {choice.roll === 20 ? '（大成功！）' : choice.roll === 1 ? '（大失敗…）' : ''}
+              </p>
+              <p>{choice.success ? chosenJob.success : chosenJob.fail}</p>
+              {!choice.confirmed && f.author === player.name && (
+                <div className="confirm-row">
+                  <button type="button" className="primary"
+                    onClick={() => setState((st) => ({ ...st, player: { ...st.player,
+                      ...(choice.success ? {
+                        job: 'other', jobLabel: chosenJob.jobOffer.place,
+                        workPos: chosenJob.jobOffer.workPos || st.player.workPos,
+                        jobLog: chosenJob.jobOffer.place !== st.player.jobLabel
+                          ? [...(st.player.jobLog || []),
+                            { text: st.player.jobLabel || '（未有工作）',
+                              at: `${formatDate(today)} ${new Date().toTimeString().slice(0, 5)}` }]
+                          : st.player.jobLog,
+                      } : {}),
+                      dmChoices: { ...(st.player.dmChoices || {}),
+                        [f.id]: { ...choice, confirmed: true } } } }))}>Confirm</button>
+                </div>
+              )}
+            </>)}
+          </>)
+        }
         return (<>
           <div className="entry-divider" />
-          {f.dmReply.jobOffer && (<>
-            <p>📍 {f.dmReply.jobOffer.place} · 經理：{f.dmReply.jobOffer.manager}</p>
-            <p>{f.dmReply.jobOffer.description}</p>
-          </>)}
           <p>{f.dmReply.main}</p>
           {!choice && f.author === player.name && (
             <div className="dm-choice-row">
@@ -2263,15 +2328,6 @@ export default function App() {
               <div className="confirm-row">
                 <button type="button" className="primary"
                   onClick={() => setState((st) => ({ ...st, player: { ...st.player,
-                    ...(f.dmReply.jobOffer && choice.success ? {
-                      job: 'other', jobLabel: f.dmReply.jobOffer.place,
-                      workPos: f.dmReply.jobOffer.workPos || st.player.workPos,
-                      jobLog: f.dmReply.jobOffer.place !== st.player.jobLabel
-                        ? [...(st.player.jobLog || []),
-                          { text: st.player.jobLabel || '（未有工作）',
-                            at: `${formatDate(today)} ${new Date().toTimeString().slice(0, 5)}` }]
-                        : st.player.jobLog,
-                    } : {}),
                     dmChoices: { ...(st.player.dmChoices || {}),
                       [f.id]: { ...choice, confirmed: true } } } }))}>確認</button>
               </div>
