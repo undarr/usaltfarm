@@ -501,7 +501,7 @@ function emojiMarker(map, pos, emoji, label) {
     icon: window.L.divIcon({ className: 'home-marker', html: emoji, iconSize: [24, 24], iconAnchor: [12, 12] }),
   }).addTo(map).bindTooltip(label)
 }
-function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, markerEmoji, readOnly, labelOnTop, route, routeColor, dashedRoute, hideLabel, animate, onAnimationDone }) {
+function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, markerEmoji, readOnly, labelOnTop, route, routeColor, dashedRoute, hideLabel, animate, onAnimationDone, extraPins }) {
   const ref = React.useRef(null)
   const mapRef = React.useRef(null)
   const markerRef = React.useRef(null)
@@ -510,7 +510,7 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
   const workMarkerRef = React.useRef(null)
   const currentMarkerRef = React.useRef(null)
   const propsRef = React.useRef({})
-  propsRef.current = { homePos, workPos, currentPos, selectedPos, markerEmoji, animate }
+  propsRef.current = { homePos, workPos, currentPos, selectedPos, markerEmoji, animate, extraPins }
   const routeRef = React.useRef(null)
   routeRef.current = { route, routeColor, dashedRoute }
   const [msg, setMsg] = React.useState('')
@@ -658,6 +658,14 @@ function PinMap({ value, onChange, homePos, workPos, currentPos, selectedPos, ma
         markerRef.current = emojiMarker(map, pr.selectedPos, pr.markerEmoji, '已選地點')
       }
       drawRoute(map)
+      const pins = (pr.extraPins || []).filter((pin) => pin && pin.pos)
+      pins.forEach((pin) => emojiMarker(map, pin.pos, '📍', pin.label))
+      if (pins.length > 1) {
+        map.fitBounds(pins.map((pin) => [pin.pos.lat, pin.pos.lng]),
+          { padding: [40, 40] })
+      } else if (pins.length === 1) {
+        map.setView([pins[0].pos.lat, pins[0].pos.lng], 13)
+      }
       if (!readOnly) map.on('click', async (e) => {
         if (propsRef.current.animate) return
         setMsg('搵緊最近嘅路…')
@@ -2251,7 +2259,9 @@ export default function App() {
           return (<>
             {jobs.map((job, jobIndex) => (<div key={jobIndex}>
               <div className="entry-divider" />
-              <p>📍 {job.jobOffer.place} · 經理：{job.jobOffer.manager}</p>
+              <p>📍 {job.jobOffer.job
+                ? `${job.jobOffer.job} · 場地：${job.jobOffer.place}`
+                : job.jobOffer.place} · 經理：{job.jobOffer.manager}</p>
               <p>{job.jobOffer.description}</p>
               {!choice && f.author === player.name && (
                 <div className="dm-choice-row">
@@ -2262,29 +2272,55 @@ export default function App() {
                 </div>
               )}
             </div>))}
+            {jobs.some((job) => job.jobOffer.workPos) && (
+              <PinMap readOnly hideLabel
+                extraPins={jobs.filter((job) => job.jobOffer.workPos)
+                  .map((job) => ({ pos: job.jobOffer.workPos,
+                    label: job.jobOffer.job || job.jobOffer.place }))} />
+            )}
+            {!choice && f.author === player.name && (
+              <div className="dm-choice-row">
+                <button type="button" className="primary"
+                  onClick={() => setPendingJobConfirm({ entryId: f.id, leave: true })}>
+                  唔見工
+                </button>
+              </div>
+            )}
             {pendingJobConfirm && pendingJobConfirm.entryId === f.id
-              && jobs[pendingJobConfirm.jobIndex] && (
+              && (pendingJobConfirm.leave || jobs[pendingJobConfirm.jobIndex]) && (
               <div className="modal-backdrop"
                 onClick={() => setPendingJobConfirm(null)}>
                 <div className="modal" onClick={(e) => e.stopPropagation()}>
-                  <p>Confirm 見 {jobs[pendingJobConfirm.jobIndex].jobOffer.place}?
-                    {' '}You can only 見 Job once per 搵工.</p>
+                  <p>{pendingJobConfirm.leave
+                    ? '確認唔見工嗎？'
+                    : `確認見${jobs[pendingJobConfirm.jobIndex].jobOffer.place}嗎？你每次搵工只可以見一份工。`}</p>
                   <div className="modal-actions">
                     <button type="button" className="ghost"
                       onClick={() => setPendingJobConfirm(null)}>取消</button>
                     <button type="button" className="primary"
                       onClick={() => {
-                        const jobIndex = pendingJobConfirm.jobIndex
+                        const pending = pendingJobConfirm
                         setPendingJobConfirm(null)
-                        chooseDm(f, 'action', jobs[jobIndex], jobIndex)
-                      }}>Confirm</button>
+                        if (pending.leave) {
+                          setState((st) => ({ ...st, player: { ...st.player,
+                            dmChoices: { ...(st.player.dmChoices || {}),
+                              [f.id]: { choice: 'leave', confirmed: true } } } }))
+                        } else {
+                          chooseDm(f, 'action', jobs[pending.jobIndex],
+                            pending.jobIndex)
+                        }
+                      }}>確認</button>
                   </div>
                 </div>
               </div>
             )}
+            {choice && choice.choice === 'leave' && (<>
+              <div className="entry-divider" />
+              <p>你唔見工。</p>
+            </>)}
             {choice && chosenJob && (<>
               <div className="entry-divider" />
-              <p>You 見 {chosenJob.jobOffer.place}?</p>
+              <p>你見{chosenJob.jobOffer.place}嗎？</p>
               <p className="fineprint">
                 （見工）🎲 d20 = {choice.roll}（{chosenJob.skill} {fmtMod(choice.bonus)}）
                 {' '}= <strong>{choice.total}</strong>
@@ -2305,7 +2341,13 @@ export default function App() {
                           : st.player.jobLog,
                       } : {}),
                       dmChoices: { ...(st.player.dmChoices || {}),
-                        [f.id]: { ...choice, confirmed: true } } } }))}>Confirm</button>
+                        ...(choice.success ? Object.fromEntries(st.feed
+                          .filter((x) => x.id !== f.id && x.author === st.player.name
+                            && x.dmReply && (x.dmReply.jobs || x.dmReply.jobOffer)
+                            && !(st.player.dmChoices || {})[x.id]?.confirmed)
+                          .map((x) => [x.id,
+                            { choice: 'leave', confirmed: true }])) : {}),
+                        [f.id]: { ...choice, confirmed: true } } } }))}>確認</button>
                 </div>
               )}
             </>)}
