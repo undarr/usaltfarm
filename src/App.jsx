@@ -3134,6 +3134,7 @@ export default function App() {
                 <button key={c.name} type="button" className="chat-select"
                   onClick={() => setChatSel({ kind: 'private', name: c.name })}>
                   <strong>{c.active ? '★' : '☆'} {c.name}</strong><span>{c.role}</span>
+                  {c.role === '新對話' && <span className="notice-dot" aria-label="新訊息" />}
                 </button>
               ))}
             </>
