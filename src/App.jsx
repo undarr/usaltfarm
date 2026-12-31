@@ -1224,8 +1224,28 @@ export default function App() {
     const mine = (player.contacts || [])
       .filter((c) => c.name !== '阿路')
       .map((c) => ({ active: true, ...c }))
-    return [...mine, ...npc]
-  }, [player])
+    const known = new Set([...mine, ...npc].map((c) => c.name))
+    const fromChats = []
+    ;(state.chats || []).forEach((c) => {
+      if (c.groupName) return
+      const names = [...(c.allMembers || []), c.speaker]
+      names.forEach((name) => {
+        if (name && name !== player.name && !known.has(name)) {
+          known.add(name)
+          fromChats.push({ name, role: '新對話', active: true })
+        }
+      })
+    })
+    ;(state.feed || []).forEach((f) => {
+      if (!['對話', '交易'].includes(f.type)) return
+      const name = f.author === player.name ? f.contact : f.author
+      if (name && name !== player.name && !known.has(name)) {
+        known.add(name)
+        fromChats.push({ name, role: '新對話', active: true })
+      }
+    })
+    return [...fromChats, ...mine, ...npc]
+  }, [player, state.chats, state.feed])
   const actionTypes = player?.job
     ? ['工作', '社交', '探索', '休息', '搬屋']
     : ['搵工', '社交', '探索', '休息', '搬屋']
