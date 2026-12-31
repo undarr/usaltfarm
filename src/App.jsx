@@ -3178,7 +3178,7 @@ export default function App() {
                   .filter((f) => f.contact === chatSel.name || f.author === chatSel.name)
                   .map((f) => (
                     <div key={f.id} className={f.author === player.name ? 'bubble mine' : 'bubble'}>
-                      <header>{f.author}{f.contact ? ` → ${f.contact}` : ''} {f.type}
+                      <header>{f.author === player.name ? '你' : f.author}{f.contact ? ` → ${f.contact === player.name ? '你' : f.contact}` : ''} {f.type}
                         <span>{displayTime(f.at)}</span></header>
                       <p>{f.text}</p>
                     </div>
