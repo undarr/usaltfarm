@@ -285,6 +285,34 @@ function transportCost(player, totalDist) {
   const base = Math.min(10, Math.ceil(Math.sqrt(totalDist / 1000)))
   return Math.max(1, base - Math.max(0, modifier(player?.stats?.DEX ?? 10)))
 }
+function nearestPlaceName(pos) {
+  if (!pos) return ''
+  let best = null
+  PLACES.forEach((pl) => {
+    const d = (pl.lat - pos.lat) ** 2 + (pl.lng - pos.lng) ** 2
+    if (!best || d < best.d) best = { name: pl.name, d }
+  })
+  return best ? best.name : ''
+}
+function JobLine({ job, player, routeBetween }) {
+  const [commute, setCommute] = useState(null)
+  const workPos = job.jobOffer.workPos
+  useEffect(() => {
+    let cancelled = false
+    if (!workPos || !player?.homePos) { setCommute(null); return }
+    routeBetween(player.homePos, workPos)
+      .then((res) => { if (!cancelled) setCommute(res ? transportCost(player, res.totalDist) : null) })
+      .catch(() => { if (!cancelled) setCommute(null) })
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workPos?.lat, workPos?.lng, player?.homePos?.lat, player?.homePos?.lng])
+  const placeName = workPos ? nearestPlaceName(workPos) : job.jobOffer.place
+  return (
+    <p>📍 {job.jobOffer.job || job.jobOffer.place} · 地點：{placeName}
+      {' '}· 屋企去公司交通精力 {commute == null ? '…' : commute}
+      {' '}· 經理：{job.jobOffer.manager}</p>
+  )
+}
 function routeKm(totalDist) {
   return `<${Math.max(1, Math.ceil(totalDist / 1000))} 公里`
 }
@@ -2279,9 +2307,7 @@ export default function App() {
           return (<>
             {jobs.map((job, jobIndex) => (<div key={jobIndex}>
               <div className="entry-divider" />
-              <p>📍 {job.jobOffer.job
-                ? `${job.jobOffer.job} · 場地：${job.jobOffer.place}`
-                : job.jobOffer.place} · 經理：{job.jobOffer.manager}</p>
+              <JobLine job={job} player={player} routeBetween={routeBetween} />
               <p>{job.jobOffer.description}</p>
               {!choice && f.author === player.name && (
                 <div className="dm-choice-row">
