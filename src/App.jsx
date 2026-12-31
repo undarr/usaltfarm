@@ -1396,7 +1396,7 @@ export default function App() {
     return res
   }
   const officePos = actionType === '搵工'
-    ? (jobChoice === 'saltfarm' ? { lat: 22.312, lng: 114.226 } : placePos)
+    ? (jobChoice === 'saltfarm' ? { lat: 22.312, lng: 114.226 } : (placePos || player?.currentPos))
     : player?.workPos
   const routeFrom = !player ? null
     : ['搵工', '工作', '社交', '探索', '休息'].includes(actionType) ? player.currentPos : null
@@ -1617,9 +1617,12 @@ export default function App() {
       ? modifier(player.stats[skillAbility])
         + (player.proficient?.includes(skillName) ? 2 : 0)
       : 0
+    const entryPlace = actionType === '搵工' && jobChoice !== 'saltfarm' && officePos
+      ? `${place || nearestPlaceName(officePos)} (${officePos.lat.toFixed(5)}, ${officePos.lng.toFixed(5)})`
+      : place
     const entry = {
       id: `a-${now.getTime()}`, author: player.name, type: actionType, category: 'green', sub: actionType,
-      place, contact, text,
+      place: entryPlace, contact, text,
       dice: { roll, skill: skillName || null, bonus, total: roll + bonus },
       budget: ['社交', '探索'].includes(actionType) ? Math.min(budget, freeMoney(player, state.chats, state.feed)) : null,
       pendingDm: ['社交', '探索'].includes(actionType)
@@ -2631,7 +2634,7 @@ export default function App() {
                       <input value={jobOther} placeholder="例如：加入胡氏堂、教書、走私、開檔"
                         onChange={(e) => setJobOther(e.target.value)} />
                     </label>
-                    <p className="fineprint">喺邊度做？撳地圖揀地點。</p>
+                    <p className="fineprint">喺邊度做？撳地圖揀地點，唔揀就用你而家嘅位置。</p>
                     <PinMap value={place} onChange={(label, pos) => { setPlace(label); setPlacePos(pos); setFrozenRoute(null) }} homePos={player.homePos} workPos={player.workPos} currentPos={player.currentPos} markerEmoji="🏢" selectedPos={placePos} labelOnTop route={shownRoute} routeColor="#2563eb" dashedRoute={homeRoute} animate={travelAnim} onAnimationDone={travelDone} />
                     {jobRouteLines()}
                   </>
