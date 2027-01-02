@@ -1627,6 +1627,10 @@ export default function App() {
       budget: ['社交', '探索'].includes(actionType) ? Math.min(budget, freeMoney(player, state.chats, state.feed)) : null,
       pendingDm: ['社交', '探索'].includes(actionType)
         || (actionType === '搵工' && jobChoice !== 'saltfarm'),
+      broughtItems: ['社交', '探索'].includes(actionType)
+        ? (player.inventory || []).filter((i) => i.place === 'self')
+          .map((i) => ({ id: i.id, name: i.name, weight: i.weight }))
+        : [],
       at: `${formatDate(today)} ${now.toTimeString().slice(0, 5)}`,
     }
     const posUpdate = ['社交', '探索'].includes(actionType) && placePos
@@ -2278,9 +2282,9 @@ export default function App() {
     let money = (playerState.money || 0) + (Number(outcome.money) || 0)
     let inventory = [...(playerState.inventory || [])]
     ;(outcome.loseItems || []).forEach((lose) => {
-      const idx = inventory.findIndex((i) => i.name === lose.name)
+      let idx = lose.id ? inventory.findIndex((i) => i.id === lose.id) : -1
+      if (idx < 0) idx = inventory.findIndex((i) => i.name === lose.name)
       if (idx >= 0) inventory.splice(idx, 1)
-      else money -= Math.abs(Number(lose.fallback) || 0)
     })
     ;(outcome.gainItems || []).forEach((gain, i) => {
       inventory.push({ id: `dm-${entryId}-${i}-${gain.name}`,
@@ -2295,8 +2299,7 @@ export default function App() {
       lines.push(`金錢 ${Number(outcome.money) > 0 ? '+' : ''}$${Number(outcome.money)}`)
     }
     ;(outcome.gainItems || []).forEach((i) => lines.push(`得到：${i.name}`))
-    ;(outcome.loseItems || []).forEach((i) => lines.push(
-      `失去：${i.name}${Number(i.fallback) ? `（冇咗就扣 $${Math.abs(Number(i.fallback))}）` : ''}`))
+    ;(outcome.loseItems || []).forEach((i) => lines.push(`失去：${i.name}`))
     return lines.length
       ? lines.map((line, i) => <p key={i} className="fineprint">{line}</p>)
       : null
@@ -2468,10 +2471,13 @@ export default function App() {
             {!choice.confirmed && f.author === player.name && (
               <div className="confirm-row">
                 <button type="button" className="primary"
-                  onClick={() => setState((st) => ({ ...st, player: { ...st.player,
-                    ...applyOutcome(st.player, outcomeOf(f, choice), f.id),
-                    dmChoices: { ...(st.player.dmChoices || {}),
-                      [f.id]: { ...choice, confirmed: true } } } }))}>確認</button>
+                  onClick={() => {
+                    setState((st) => ({ ...st, player: { ...st.player,
+                      ...applyOutcome(st.player, outcomeOf(f, choice), f.id),
+                      dmChoices: { ...(st.player.dmChoices || {}),
+                        [f.id]: { ...choice, confirmed: true } } } }))
+                    setTimeout(doSave, 50)
+                  }}>確認</button>
               </div>
             )}
           </>)}
