@@ -2285,6 +2285,7 @@ export default function App() {
       let idx = lose.id ? inventory.findIndex((i) => i.id === lose.id) : -1
       if (idx < 0) idx = inventory.findIndex((i) => i.name === lose.name)
       if (idx >= 0) inventory.splice(idx, 1)
+      else money -= Math.abs(Number(lose.fallback) || 0)
     })
     ;(outcome.gainItems || []).forEach((gain, i) => {
       inventory.push({ id: `dm-${entryId}-${i}-${gain.name}`,
@@ -2299,7 +2300,8 @@ export default function App() {
       lines.push(`金錢 ${Number(outcome.money) > 0 ? '+' : ''}$${Number(outcome.money)}`)
     }
     ;(outcome.gainItems || []).forEach((i) => lines.push(`得到：${i.name}`))
-    ;(outcome.loseItems || []).forEach((i) => lines.push(`失去：${i.name}`))
+    ;(outcome.loseItems || []).forEach((i) => lines.push(
+      `失去：${i.name}${Number(i.fallback) ? `（冇咗就扣 $${Math.abs(Number(i.fallback))}）` : ''}`))
     return lines.length
       ? lines.map((line, i) => <p key={i} className="fineprint">{line}</p>)
       : null
