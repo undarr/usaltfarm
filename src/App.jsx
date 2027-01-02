@@ -95,7 +95,7 @@ const FEED_CATEGORIES = [
   { key: 'blue', label: '#817 寒港新聞', color: '#3e63dd' },
   { key: 'green', label: '個人行動', color: '#30a46c' },
 ]
-const GREEN_SUBS = ['搵工', '工作', '社交', '探索', '搬屋', '交易', '對話']
+const GREEN_SUBS = ['搵工', '工作', '社交', '探索', '搬屋', '交易', '對話', '事件']
 function feedCategory(f) {
   if (f.category) return f.category
   if (f.type === '對話' || f.type === '交易') return 'green'
