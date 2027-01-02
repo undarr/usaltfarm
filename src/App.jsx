@@ -149,6 +149,10 @@ function tradeLockedMoney(player, chats, feed) {
 function freeMoney(player, chats, feed) {
   return Math.max(0, (player?.money || 0) - tradeLockedMoney(player, chats, feed))
 }
+function budgetCap(player, chats, feed) {
+  const all = freeMoney(player, chats, feed)
+  return Math.max(0, Math.min(Math.floor(all * 0.9), all - 20))
+}
 function tradeLockedIds(player, chats, feed) {
   return (player?.tradeLockedItems || [])
     .filter((t) => t && t.id && t.contact
@@ -1597,8 +1601,10 @@ export default function App() {
         text = text || `我想去${label}搵工，等 GM 畀我揀。`
       }
     }
+    const budgetSpent = ['社交', '探索'].includes(actionType)
+      ? Math.min(budget, budgetCap(player, state.chats, state.feed)) : 0
     if (['社交', '探索'].includes(actionType)) {
-      text += `（路程 ${routeKm(route.totalDist)}，交通精神 -${travel}，合共 -${cost}，預算金額 $${Math.min(budget, freeMoney(player, state.chats, state.feed))}）`
+      text += `（路程 ${routeKm(route.totalDist)}，交通精神 -${travel}，合共 -${cost}，預算金額 $${budgetSpent}）`
     }
     if (actionType === '搬屋') {
       text = text || `我搬咗去${place}住。`
@@ -1624,7 +1630,7 @@ export default function App() {
       id: `a-${now.getTime()}`, author: player.name, type: actionType, category: 'green', sub: actionType,
       place: entryPlace, contact, text,
       dice: { roll, skill: skillName || null, bonus, total: roll + bonus },
-      budget: ['社交', '探索'].includes(actionType) ? Math.min(budget, freeMoney(player, state.chats, state.feed)) : null,
+      budget: ['社交', '探索'].includes(actionType) ? budgetSpent : null,
       pendingDm: ['社交', '探索'].includes(actionType)
         || (actionType === '搵工' && jobChoice !== 'saltfarm'),
       broughtItems: ['社交', '探索'].includes(actionType)
@@ -1659,6 +1665,7 @@ export default function App() {
       ...s,
       chats: chatMessage ? [...(s.chats || []), chatMessage] : (s.chats || []),
       player: { ...s.player, ...jobUpdate, ...posUpdate, ...talkUpdate,
+        money: (s.player.money || 0) - budgetSpent,
         jobLog: jobUpdate.jobLabel && jobUpdate.jobLabel !== s.player.jobLabel
           ? [...(s.player.jobLog || []),
             { text: s.player.jobLabel || '（未有工作）', at: logStamp }]
@@ -2279,29 +2286,42 @@ export default function App() {
   }
   function applyOutcome(playerState, outcome, entryId) {
     if (!outcome) return {}
-    let money = (playerState.money || 0) + (Number(outcome.money) || 0)
+    let finalMoney = Number(outcome.money) || 0
+    const lostNames = []
+    const fallbackNames = []
     let inventory = [...(playerState.inventory || [])]
     ;(outcome.loseItems || []).forEach((lose) => {
       let idx = lose.id ? inventory.findIndex((i) => i.id === lose.id) : -1
       if (idx < 0) idx = inventory.findIndex((i) => i.name === lose.name)
-      if (idx >= 0) inventory.splice(idx, 1)
-      else money -= Math.abs(Number(lose.fallback) || 0)
+      if (idx >= 0) { inventory.splice(idx, 1); lostNames.push(lose.name) }
+      else {
+        finalMoney -= Math.abs(Number(lose.fallback) || 0)
+        fallbackNames.push(lose.name)
+      }
     })
+    const money = (playerState.money || 0) + finalMoney
     ;(outcome.gainItems || []).forEach((gain, i) => {
       inventory.push({ id: `dm-${entryId}-${i}-${gain.name}`,
         name: gain.name, weight: Number(gain.weight) || 1, place: 'self' })
     })
-    return { money, inventory }
+    return { money, inventory,
+      appliedOutcome: { finalMoney, lostNames, fallbackNames } }
   }
-  function outcomeLines(outcome) {
+  function outcomeLines(outcome, applied) {
     if (!outcome) return null
     const lines = []
-    if (Number(outcome.money)) {
-      lines.push(`金錢 ${Number(outcome.money) > 0 ? '+' : ''}$${Number(outcome.money)}`)
+    if (applied && (applied.fallbackNames || []).length) {
+      lines.push(`金額：${applied.finalMoney > 0 ? '+' : ''}$${applied.finalMoney}`)
+      ;(applied.lostNames || []).forEach((n) => lines.push(`失去：${n}`))
+    } else {
+      if (Number(outcome.money)) {
+        lines.push(`金錢 ${Number(outcome.money) > 0 ? '+' : ''}$${Number(outcome.money)}`)
+      }
+      ;(outcome.loseItems || []).forEach((i) => lines.push(applied
+        ? `失去：${i.name}`
+        : `失去：${i.name}${Number(i.fallback) ? `（冇咗就扣 $${Math.abs(Number(i.fallback))}）` : ''}`))
     }
     ;(outcome.gainItems || []).forEach((i) => lines.push(`得到：${i.name}`))
-    ;(outcome.loseItems || []).forEach((i) => lines.push(
-      `失去：${i.name}${Number(i.fallback) ? `（冇咗就扣 $${Math.abs(Number(i.fallback))}）` : ''}`))
     return lines.length
       ? lines.map((line, i) => <p key={i} className="fineprint">{line}</p>)
       : null
@@ -2439,23 +2459,41 @@ export default function App() {
             </>)}
           </>)
         }
+        const isEvent = !!f.dmReply.event
+        const eventAck = isEvent && f.dmReply.mode !== 3
         return (<>
           <div className="entry-divider" />
           <p>{f.dmReply.main}</p>
+          {eventAck && f.dmReply.mode === 2
+            && outcomeLines(f.dmReply.outcome, f.dmReply.applied)}
           {!choice && f.author === player.name && (
             <div className="dm-choice-row">
-              <button type="button" className="primary"
-                onClick={() => chooseDm(f, 'action')}>
-                {f.dmReply.action}（{f.dmReply.skill} {f.dmReply.threshold}）
-              </button>
-              <button type="button" className="primary"
-                onClick={() => chooseDm(f, 'leave')}>
-                離開
-              </button>
+              {eventAck ? (
+                <button type="button" className="primary"
+                  onClick={() => chooseDm(f, 'ack')}>
+                  確認
+                </button>
+              ) : (<>
+                <button type="button" className="primary"
+                  onClick={() => chooseDm(f, 'action')}>
+                  {f.dmReply.action}（{f.dmReply.skill} {f.dmReply.threshold}）
+                </button>
+                {!isEvent && (
+                  <button type="button" className="primary"
+                    onClick={() => chooseDm(f, 'leave')}>
+                    離開
+                  </button>
+                )}
+              </>)}
             </div>
           )}
           {choice && (<>
-            {choice.choice === 'leave'
+            {choice.choice === 'ack'
+              ? (<>
+                  <div className="entry-divider" />
+                  <p>你確認咗。</p>
+                </>)
+              : choice.choice === 'leave'
               ? (<>
                   <div className="entry-divider" />
                   <p>你離開咗。</p>
@@ -2468,16 +2506,20 @@ export default function App() {
                   </p>
                   <div className="entry-divider" />
                   <p>{choice.success ? f.dmReply.success : f.dmReply.fail}</p>
-                  {outcomeLines(outcomeOf(f, choice))}
+                  {outcomeLines(outcomeOf(f, choice), choice.appliedOutcome)}
                 </>)}
             {!choice.confirmed && f.author === player.name && (
               <div className="confirm-row">
                 <button type="button" className="primary"
                   onClick={() => {
-                    setState((st) => ({ ...st, player: { ...st.player,
-                      ...applyOutcome(st.player, outcomeOf(f, choice), f.id),
-                      dmChoices: { ...(st.player.dmChoices || {}),
-                        [f.id]: { ...choice, confirmed: true } } } }))
+                    setState((st) => {
+                      const applied = applyOutcome(
+                        st.player, outcomeOf(f, choice), f.id)
+                      return { ...st, player: { ...st.player, ...applied,
+                        dmChoices: { ...(st.player.dmChoices || {}),
+                          [f.id]: { ...choice, confirmed: true,
+                            appliedOutcome: applied.appliedOutcome } } } }
+                    })
                     setTimeout(doSave, 50)
                   }}>確認</button>
               </div>
@@ -2877,9 +2919,9 @@ export default function App() {
                 </label>
                 {['社交', '探索'].includes(actionType) && (
                   <label>
-                    預算金額 ${Math.min(budget, freeMoney(player, state.chats, state.feed))} / ${freeMoney(player, state.chats, state.feed)}
-                    <input type="range" min="0" max={freeMoney(player, state.chats, state.feed)} step="1"
-                      value={Math.min(budget, freeMoney(player, state.chats, state.feed))}
+                    預算金額 ${Math.min(budget, budgetCap(player, state.chats, state.feed))} / 上限 ${budgetCap(player, state.chats, state.feed)}（提交即扣）
+                    <input type="range" min="0" max={budgetCap(player, state.chats, state.feed)} step="1"
+                      value={Math.min(budget, budgetCap(player, state.chats, state.feed))}
                       onChange={(e) => setBudget(Number(e.target.value))} />
                   </label>
                 )}
