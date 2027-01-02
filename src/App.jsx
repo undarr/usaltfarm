@@ -2269,6 +2269,38 @@ export default function App() {
   const actionBadge = pendingReplies.length + dmActionCards.length
   const unreadChats = (state.chats || []).filter((c) => c.speaker !== player.name
     && !(player.readChatIds || []).includes(c.messageId)).length
+  function outcomeOf(f, choice) {
+    if (!choice || choice.choice !== 'action') return null
+    return choice.success ? f.dmReply.successOutcome : f.dmReply.failOutcome
+  }
+  function applyOutcome(playerState, outcome, entryId) {
+    if (!outcome) return {}
+    let money = (playerState.money || 0) + (Number(outcome.money) || 0)
+    let inventory = [...(playerState.inventory || [])]
+    ;(outcome.loseItems || []).forEach((lose) => {
+      const idx = inventory.findIndex((i) => i.name === lose.name)
+      if (idx >= 0) inventory.splice(idx, 1)
+      else money -= Math.abs(Number(lose.fallback) || 0)
+    })
+    ;(outcome.gainItems || []).forEach((gain, i) => {
+      inventory.push({ id: `dm-${entryId}-${i}-${gain.name}`,
+        name: gain.name, weight: Number(gain.weight) || 1, place: 'self' })
+    })
+    return { money, inventory }
+  }
+  function outcomeLines(outcome) {
+    if (!outcome) return null
+    const lines = []
+    if (Number(outcome.money)) {
+      lines.push(`金錢 ${Number(outcome.money) > 0 ? '+' : ''}$${Number(outcome.money)}`)
+    }
+    ;(outcome.gainItems || []).forEach((i) => lines.push(`得到：${i.name}`))
+    ;(outcome.loseItems || []).forEach((i) => lines.push(
+      `失去：${i.name}${Number(i.fallback) ? `（冇咗就扣 $${Math.abs(Number(i.fallback))}）` : ''}`))
+    return lines.length
+      ? lines.map((line, i) => <p key={i} className="fineprint">{line}</p>)
+      : null
+  }
   function chooseDm(f, choice, job, jobIndex) {
     const reply = job || f.dmReply
     let result = { choice, jobIndex }
@@ -2431,11 +2463,13 @@ export default function App() {
                   </p>
                   <div className="entry-divider" />
                   <p>{choice.success ? f.dmReply.success : f.dmReply.fail}</p>
+                  {outcomeLines(outcomeOf(f, choice))}
                 </>)}
             {!choice.confirmed && f.author === player.name && (
               <div className="confirm-row">
                 <button type="button" className="primary"
                   onClick={() => setState((st) => ({ ...st, player: { ...st.player,
+                    ...applyOutcome(st.player, outcomeOf(f, choice), f.id),
                     dmChoices: { ...(st.player.dmChoices || {}),
                       [f.id]: { ...choice, confirmed: true } } } }))}>確認</button>
               </div>
